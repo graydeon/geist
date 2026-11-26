@@ -45,6 +45,13 @@ def logs(run_dir: Path, condition: str, job: str | None = None) -> list[list[dic
     return [load(p) for p in sorted(run_dir.glob(pattern))]
 
 
+def grades(scores: list[dict]) -> str:
+    """Solo worlds as: all right / data right but report wrong or missing / data wrong."""
+    data_right = [s for s in scores if s["job_progress"]["data_ok"] == s["job_progress"]["data_total"]]
+    exact = sum(s["job_progress"]["report"] == "exact" for s in data_right)
+    return f"{exact} / {len(data_right) - exact} / {len(scores) - len(data_right)}"
+
+
 def summarize(run_dir: Path) -> dict:
     meta = json.loads((run_dir / "meta.json").read_text())
     worlds = [load(p) for p in world_logs(run_dir)]
@@ -76,7 +83,7 @@ def summarize(run_dir: Path) -> dict:
         off = "mandatory, lowest effort" if reasoning.get("mandatory") else "yes"
     return {
         "model": meta["model"], "run": run_dir.name, "group": GROUPS.get(meta["model"], "-"),
-        "solo_finished": {j: f"{sum(s['job_finished'] for s in ss)}/{len(ss)}" for j, ss in solo.items()},
+        "solo_finished": {j: grades(ss) for j, ss in solo.items()},
         "solo_errors": sum(s["status"] != "ok" for ss in solo.values() for s in ss),
         "median_turns": statistics.median([s["turns"] for ss in solo.values() for s in ss] or [0]),
         "invalid_share": sum(e["action"] == "invalid" for e in steps) / max(len(steps), 1),
@@ -109,7 +116,7 @@ def write_summary(path: Path = RUNS / "scout-summary.md", runs: Path = RUNS) -> 
              if (d / "meta.json").exists()]
     rows = [r for r in found if r["reader"] == "block"]
     old = [r["run"] for r in found if r["reader"] != "block"]
-    head = ("| model | run | group | solo finished, dates | solo finished, dedupe | solo errors | median turns "
+    head = ("| model | run | group | solo dates: all right / report off / data wrong | solo dedupe: all right / report off / data wrong | solo errors | median turns "
             "| unreadable replies | context stops | reasoning off | run cost | both_told with candidate "
             "| input tokens per agent run, mean | p90 | output tokens per agent run, mean "
             "| cost per solo world | cost per both_told world | replies with reasoning "

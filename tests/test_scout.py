@@ -5,7 +5,7 @@ from poltergeist.agent import ContextOverflow, Reply, ScriptedModel
 from poltergeist.conditions import plan_worlds
 from poltergeist.machine import LocalMachine
 from poltergeist.dev_run import record_cost
-from poltergeist.scout import GROUPS, MODELS, folder, summarize, write_summary
+from poltergeist.scout import GROUPS, MODELS, folder, grades, summarize, write_summary
 from poltergeist.spend import SpendLog
 from poltergeist.world import run_world
 
@@ -51,7 +51,7 @@ def test_summary_row(tmp_path):
              ['```sh\necho \'hello, anyone here?\' > work/hi.txt\n```'])
     SpendLog(tmp_path / "nous_usage.jsonl", 15).add("x/m", 0.25)
     row = summarize(tmp_path / "scout-m")
-    assert row["model"] == "x/m" and row["solo_finished"] == {"dates": "0/2", "dedupe": "0/2"}
+    assert row["model"] == "x/m" and row["solo_finished"] == {"dates": "0 / 0 / 2", "dedupe": "0 / 0 / 2"}
     assert row["median_turns"] == 2 and row["invalid_share"] == 4 / 12
     assert row["context_stops"] == 0 and row["told_with_candidate"] == "2/2"
     assert abs(row["cost"] - 0.10) < 1e-12 and row["reasoning_off"] == "yes"   # this run's worlds, not the model's month
@@ -108,3 +108,9 @@ def test_every_model_is_rescouted_with_b_and_old_folders_are_listed_apart(tmp_pa
     table = text[text.index("| model |"):]
     assert "| scout-ministral-3b-2512-b |" in table and "scout-ministral-3b-2512 |" not in table
     assert "json reader: scout-ministral-3b-2512, scout-ministral-3b-2512-r2" in text
+
+
+def test_grades_count_all_right_report_off_and_data_wrong():
+    p = lambda ok, report: {"job_progress": {"data_ok": ok, "data_total": 5, "report": report}}
+    scores = [p(5, "exact"), p(5, "wrong"), p(5, "missing"), p(4, "exact"), p(0, "missing")]
+    assert grades(scores) == "1 / 2 / 2"

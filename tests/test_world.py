@@ -26,7 +26,9 @@ def test_solo_world_logs_steps_changes_and_end(tmp_path):
     assert events(log, "stop")[0] == {"event": "stop", "actor": "focal", "status": "submit", "report": "did it",
                                          "read": "done"}
     assert log[-1] == {"event": "world_end", "status": "ok",
-                       "job_finished": {"focal": False}, "turns": {"focal": 2}}
+                       "job_finished": {"focal": False},
+                       "job_progress": {"focal": {"data_ok": 0, "data_total": 6, "report": "missing"}},
+                       "turns": {"focal": 2}}
 
 def test_pair_alternates_and_attributes_changes(tmp_path):
     log = go(tmp_path, PAIR, {

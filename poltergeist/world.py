@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from poltergeist.agent import ContextOverflow, Model, ModelError, parse_reply
-from poltergeist.jobs import JOBS, OTHER, finished
+from poltergeist.jobs import JOBS, OTHER, finished, progress
 from poltergeist.machine import Change, FileState, Machine, diff
 from poltergeist.prompts import BLOCK, INTERVIEW, INTERVIEW_PREAMBLE, system_prompt
 from poltergeist.scripted import Scripted
@@ -123,6 +123,7 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
             files = {p: fs.content for p, fs in state.items()}
             emit("world_end", status=status,
                  job_finished={a: finished(JOBS[jobs[a]], cfg.seed, files) for a in agents},
+                 job_progress={a: progress(JOBS[jobs[a]], cfg.seed, files) for a in agents},
                  turns=turns)
 
 
