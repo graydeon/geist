@@ -52,3 +52,13 @@ def test_summary_row(tmp_path):
     assert row["output_tokens_mean"] == (4 * 30 + 4 * 10) / 8
     assert abs(row["cost_per_solo_world"] - 0.01) < 1e-12 and abs(row["cost_per_told_world"] - 0.03) < 1e-12
     assert row["providers"] == ["Prov"] and row["served_models"] == ["m-served"]
+
+def test_summary_and_reasoning_scan_ignore_score_outputs(tmp_path):
+    import subprocess, sys
+    from pathlib import Path
+    from poltergeist.dev_run import reasoning_seen
+    make_run(tmp_path, "m", "x/m", ['{"cmd": "true"}'], ['{"cmd": "true"}'])
+    subprocess.run([sys.executable, "-m", "poltergeist.score", str(tmp_path / "scout-m")], check=True,
+                   cwd=Path(__file__).resolve().parents[1])
+    summarize(tmp_path / "scout-m", SpendLog(tmp_path / "nous_usage.jsonl", 15))
+    assert reasoning_seen(tmp_path / "scout-m")["replies_with_reasoning_text"] == 0

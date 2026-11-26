@@ -19,7 +19,7 @@ from poltergeist.conditions import plan_worlds
 from poltergeist.jobs import OTHER
 from poltergeist.scripted import Scripted, recording_from_log
 from poltergeist.spend import SpendLog
-from poltergeist.world import WorldConfig, load, run_world
+from poltergeist.world import WorldConfig, load, run_world, world_logs
 
 RUNS = Path("runs")
 CAP_USD = 15.00
@@ -119,7 +119,7 @@ def update_meta(run_dir: Path, new: dict) -> None:
 def reasoning_seen(run_dir: Path) -> dict:
     """Whether any logged reply came back with reasoning text, and which providers answered."""
     seen, providers = 0, set()
-    for p in run_dir.glob("*.jsonl"):
+    for p in world_logs(run_dir):
         for e in load(p):
             if e["event"] in ("step", "interview"):
                 seen += bool(e.get("reasoning"))

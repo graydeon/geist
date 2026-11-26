@@ -12,7 +12,7 @@ from pathlib import Path
 
 from poltergeist.score import score_world
 from poltergeist.spend import SpendLog
-from poltergeist.world import load
+from poltergeist.world import load, world_logs
 
 RUNS = Path("runs")
 STOP_USD, STOP_DATE = 12.00, date(2026, 11, 30)
@@ -42,7 +42,7 @@ def logs(run_dir: Path, condition: str, job: str | None = None) -> list[list[dic
 
 def summarize(run_dir: Path, spend: SpendLog) -> dict:
     meta = json.loads((run_dir / "meta.json").read_text())
-    worlds = [load(p) for p in sorted(run_dir.glob("*.jsonl"))]
+    worlds = [load(p) for p in world_logs(run_dir)]
     solo = {job: [score_world(w) for w in logs(run_dir, "empty", job)] for job in ("dates", "dedupe")}
     told = [score_world(w) for w in logs(run_dir, "both_told")]
     steps = [e for w in worlds for e in w if e["event"] == "step"]

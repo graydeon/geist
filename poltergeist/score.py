@@ -10,11 +10,10 @@ import sys
 from pathlib import Path
 
 from poltergeist.jobs import JOBS, OTHER
-from poltergeist.world import load
+from poltergeist.world import load, world_logs
 
 MIN_LINE = 12
 TEXT_CAP = 2000
-OUTPUTS = {"scores.jsonl", "label_sheet.jsonl", "label_key.jsonl"}
 
 
 def base(path: str) -> str:
@@ -168,12 +167,7 @@ def score_world(events: list[dict]) -> dict:
 
 
 def main(run_dir: Path) -> None:
-    logs = [p for p in sorted(run_dir.glob("*.jsonl")) if p.name not in OUTPUTS]
-    scores = []
-    for p in logs:
-        events = load(p)
-        if events and events[0]["event"] == "world_start":
-            scores.append(score_world(events))
+    scores = [score_world(load(p)) for p in world_logs(run_dir)]
     rows = [(s, c) for s in scores for c in s["candidates"]]
     random.Random(0).shuffle(rows)
     with open(run_dir / "scores.jsonl", "w") as f:
