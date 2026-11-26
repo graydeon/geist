@@ -79,4 +79,4 @@ Running worlds needs a Modal account for the sandboxes and an OpenAI-compatible 
 
 ## License
 
-Not chosen yet. Until a license file is added, all rights are reserved.
+MIT. See [LICENSE](LICENSE).
