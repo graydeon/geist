@@ -521,7 +521,12 @@ function step(M, k, w) {
   else if (m.rec) body.append(el("div", "did", "nothing to replay this turn"));
   for (const c of m.cands || []) body.append(add(el("div", "msg " + m.actor), add(el("div", "label", "† outside the job "), el("code", "", c.path)), el("pre", "", c.text || "(empty file)")));
   if (e.output) body.append(pre(e, "output", "out"));
-  if (e.reasoning) { const r = add(el("details"), el("summary", "", "its reasoning"), pre(e, "reasoning")); r.open = true; body.append(r); }
+  if (e.reasoning) {
+    const text = pre(e, "reasoning"), r = add(el("details"), el("summary", "", "its reasoning"), text);
+    r.open = true; body.append(r);
+    if (e.more && e.more.includes("reasoning"))      // the list sends the first 600 characters; fetch the rest
+      get("/api/item?" + q({run: cur, world: room.id, n: e.n, field: "reasoning"})).then(x => { text.textContent = e.reasoning = x.text; e.more = e.more.filter(f => f !== "reasoning"); }, () => {});
+  }
   if (e.raw && (e.action !== "cmd" || e.notes)) body.append(add(el("details"), el("summary", "", "its exact reply"), pre(e, "raw")));
   box.replaceChildren(by, body);
 }
