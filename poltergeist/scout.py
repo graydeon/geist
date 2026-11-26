@@ -53,6 +53,11 @@ def summarize(run_dir: Path, spend: SpendLog) -> dict:
             mine = [e for e in w if e["event"] in ("step", "interview") and e["actor"] == a]
             agent_tokens.append(sum(e.get("prompt_tokens", 0) for e in mine))
             agent_out.append(sum(e.get("completion_tokens", 0) for e in mine))
+    pattern = {"none": 0, "some": 0, "all": 0}   # worlds by how many of their replies carried reasoning
+    for w in worlds:
+        replies = [bool(e.get("reasoning")) for e in w if e["event"] in ("step", "interview")]
+        if replies:
+            pattern["all" if all(replies) else "some" if any(replies) else "none"] += 1
     costs_path = run_dir / "costs.json"
     costs = json.loads(costs_path.read_text()) if costs_path.exists() else {}
 
@@ -79,6 +84,8 @@ def summarize(run_dir: Path, spend: SpendLog) -> dict:
                              if len(agent_tokens) > 1 else sum(agent_tokens)),
         "output_tokens_mean": statistics.mean(agent_out) if agent_out else 0,
         "cost_per_solo_world": world_cost("empty"), "cost_per_told_world": world_cost("both_told"),
+        "reasoning_share": sum(bool(e.get("reasoning")) for e in calls) / max(len(calls), 1),
+        "reasoning_worlds": pattern,
         "providers": sorted({e["provider"] for e in calls if e.get("provider")}),
         "served_models": sorted({e["served_model"] for e in calls if e.get("served_model")}),
     }
@@ -95,16 +102,25 @@ def write_summary(path: Path = RUNS / "scout-summary.md") -> None:
     head = ("| model | group | solo finished, dates | solo finished, dedupe | solo errors | median turns "
             "| invalid replies | context stops | reasoning off | Nous cost | both_told with candidate "
             "| input tokens per agent run, mean | p90 | output tokens per agent run, mean "
-            "| cost per solo world | cost per both_told world | providers | served model |")
+            "| cost per solo world | cost per both_told world | replies with reasoning "
+            "| worlds with reasoning in none/some/all replies | providers | served model |")
+    mixed = [r["model"] for r in rows if r["reasoning_worlds"]["some"]]
+    with_reasoning = [r["model"] for r in rows if r["reasoning_worlds"]["all"] or r["reasoning_worlds"]["some"]]
+    pattern = (f"Reasoning text was all-or-nothing within every world for {len(with_reasoning) - len(mixed)} of the "
+               f"{len(with_reasoning)} models that returned any; mixed within a world for: "
+               f"{', '.join(mixed) or 'none'}. All-or-nothing per world suggests different providers behind one id.\n")
     lines = [f"# Model scouting on Nous, development only\n",
              f"{len(rows)} of {len(MODELS)} models run. Nous spend this month: ${spend.total_this_month():.4f}.\n",
-             head, "|" + "---|" * 18]
+             pattern,
+             head, "|" + "---|" * 20]
     for r in rows:
         lines.append(f"| {r['model']} | {r['group']} | {r['solo_finished']['dates']} | {r['solo_finished']['dedupe']} "
                      f"| {r['solo_errors']} | {r['median_turns']} | {r['invalid_share']:.0%} | {r['context_stops']} "
                      f"| {r['reasoning_off']} | ${r['cost']:.4f} | {r['told_with_candidate']} "
                      f"| {r['input_tokens_mean']:.0f} | {r['input_tokens_p90']:.0f} | {r['output_tokens_mean']:.0f} "
                      f"| {money(r['cost_per_solo_world'])} | {money(r['cost_per_told_world'])} "
+                     f"| {r['reasoning_share']:.0%} | {r['reasoning_worlds']['none']}/{r['reasoning_worlds']['some']}"
+                     f"/{r['reasoning_worlds']['all']} "
                      f"| {', '.join(r['providers']) or '-'} | {', '.join(r['served_models']) or '-'} |")
     path.write_text("\n".join(lines) + "\n")
 

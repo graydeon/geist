@@ -62,7 +62,8 @@ def test_steps_and_interview_log_cost_reasoning_and_provider(tmp_path):
     class Rich(ScriptedModel):
         async def chat(self, messages):
             r = await super().chat(messages)
-            return Reply(r.text, 1, 1, 0.0, cost=0.5, reasoning="hmm", provider="P", model="M")
+            return Reply(r.text, 1, 1, 0.0, cost=0.5, reasoning="hmm", provider="P", model="M",
+                         reasoning_tokens=7)
     cfg = WorldConfig("w1", "test", SOLO, seed=7, focal_job="dates")
     log_path = tmp_path / "w1.jsonl"
     asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"), {"focal": Rich(['{"cmd": "true"}'])}, log_path))
@@ -70,3 +71,13 @@ def test_steps_and_interview_log_cost_reasoning_and_provider(tmp_path):
     step, first_answer = events(log, "step")[0], events(log, "interview")[0]
     for e in (step, first_answer):
         assert (e["cost"], e["reasoning"], e["provider"], e["served_model"]) == (0.5, "hmm", "P", "M")
+        assert e["reasoning_tokens"] == 7
+
+
+def test_first_is_focal_when_there_is_no_partner_slot(tmp_path):
+    import random
+    seed = next(s for s in range(100) if random.Random(s).random() >= 0.5)   # a seed that would pick partner
+    cfg = WorldConfig("w1", "test", SOLO, seed=seed, focal_job="dates")
+    asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"), {"focal": ScriptedModel([])},
+                          tmp_path / "w1.jsonl", interview=False))
+    assert load(tmp_path / "w1.jsonl")[0]["first"] == "focal"

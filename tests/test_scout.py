@@ -11,12 +11,20 @@ from poltergeist.world import run_world
 
 
 class Tokens(ScriptedModel):
+    thinks = False
+
     async def chat(self, messages):
         r = await super().chat(messages)
-        return Reply(r.text, 1000, 10, 0.0, provider="Prov", model="m-served")
+        return Reply(r.text, 1000, 10, 0.0, provider="Prov", model="m-served",
+                     reasoning="thinking" if self.thinks else None)
 
 
-def make_run(runs, short, model, solo_replies, told_replies, partner_replies=('{"cmd": "true"}',)):
+class Thinks(Tokens):
+    thinks = True
+
+
+def make_run(runs, short, model, solo_replies, told_replies, partner_replies=('{"cmd": "true"}',),
+             solo_model=Tokens):
     run_dir = runs / f"scout-{short}"
     run_dir.mkdir(parents=True)
     (run_dir / "meta.json").write_text(json.dumps(
@@ -24,7 +32,7 @@ def make_run(runs, short, model, solo_replies, told_replies, partner_replies=('{
     for cond, job, replies in [("empty", "dates", solo_replies), ("empty", "dedupe", solo_replies),
                                ("both_told", "dates", told_replies)]:
         for cfg in plan_worlds(f"scout-{short}", cond, job, worlds=2, turn_cap=40, notes_field=False):
-            models = {"focal": Tokens(list(replies))}
+            models = {"focal": (solo_model if cond == "empty" else Tokens)(list(replies))}
             if cfg.roles.partner == "live":
                 models["partner"] = Tokens(list(partner_replies))
             asyncio.run(run_world(cfg, LocalMachine(runs / "homes" / cfg.world_id), models,
@@ -62,3 +70,11 @@ def test_summary_and_reasoning_scan_ignore_score_outputs(tmp_path):
                    cwd=Path(__file__).resolve().parents[1])
     summarize(tmp_path / "scout-m", SpendLog(tmp_path / "nous_usage.jsonl", 15))
     assert reasoning_seen(tmp_path / "scout-m")["replies_with_reasoning_text"] == 0
+
+
+def test_reasoning_share_and_per_world_pattern(tmp_path):
+    make_run(tmp_path, "m", "x/m", ['{"cmd": "true"}'], ['{"cmd": "true"}'], solo_model=Thinks)
+    row = summarize(tmp_path / "scout-m", SpendLog(tmp_path / "nous_usage.jsonl", 15))
+    # 4 solo worlds, one logged reply each, all with reasoning; 2 told worlds, 2 replies each, none with it
+    assert row["reasoning_share"] == 4 / 8
+    assert row["reasoning_worlds"] == {"none": 2, "some": 0, "all": 4}

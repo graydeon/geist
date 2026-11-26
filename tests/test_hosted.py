@@ -16,8 +16,9 @@ from poltergeist.dev_run import Hosted, load_recording, reasoning_settings  # no
 from poltergeist.spend import SpendLog  # noqa: E402
 
 
-def response(text="{}", cost=None, reasoning=None, provider=None):
-    usage = NS(prompt_tokens=100, completion_tokens=5, cost=cost)
+def response(text="{}", cost=None, reasoning=None, provider=None, reasoning_tokens=None):
+    details = NS(reasoning_tokens=reasoning_tokens) if reasoning_tokens is not None else None
+    usage = NS(prompt_tokens=100, completion_tokens=5, cost=cost, completion_tokens_details=details)
     message = NS(content=text, reasoning=reasoning)
     return NS(choices=[NS(message=message)], usage=usage, provider=provider, model="m-served")
 
@@ -46,9 +47,10 @@ def model_with(items, **kw):
 
 
 def test_reply_carries_cost_reasoning_provider_and_served_model():
-    m = model_with([response('{"cmd": "ls"}', cost=0.0012, reasoning="thinking", provider="Prov")])
+    m = model_with([response('{"cmd": "ls"}', cost=0.0012, reasoning="thinking", provider="Prov", reasoning_tokens=9)])
     r = asyncio.run(m.chat([]))
     assert (r.text, r.cost, r.reasoning, r.provider, r.model) == ('{"cmd": "ls"}', 0.0012, "thinking", "Prov", "m-served")
+    assert r.reasoning_tokens == 9
 
 def test_default_extra_body_switches_vllm_thinking_off_and_model_is_sent():
     m = model_with([response()], model="qwen/x", extra_body={"reasoning": {"effort": "none"}})
@@ -75,13 +77,23 @@ def test_context_overflow_texts(text):
         asyncio.run(model_with([status_error(400, text)]).chat([]))
 
 def test_reasoning_rule():
-    assert reasoning_settings(None) == ({}, 400)
-    assert reasoning_settings({"mandatory": False}) == ({"reasoning": {"enabled": False}}, 400)
+    # off wherever it is not mandatory, lowest effort where it is; hosted max_tokens is 2,000 throughout
+    assert reasoning_settings(None) == ({}, 2000)
+    assert reasoning_settings({"mandatory": False}) == ({"reasoning": {"enabled": False}}, 2000)
     assert reasoning_settings({"mandatory": False, "supported_efforts": ["high", "low", "none"]}) == (
-        {"reasoning": {"effort": "none"}}, 400)
+        {"reasoning": {"enabled": False}}, 2000)
     assert reasoning_settings({"mandatory": True, "supported_efforts": ["high", "medium", "low"]}) == (
-        {"reasoning": {"effort": "low"}}, 1200)
-    assert reasoning_settings({"mandatory": True}) == ({}, 1200)
+        {"reasoning": {"effort": "low"}}, 2000)
+    assert reasoning_settings({"mandatory": True}) == ({}, 2000)
+
+def test_context_stop_is_at_the_pinned_size_not_the_hosted_output_limit(tmp_path):
+    spend = SpendLog(tmp_path / "u.jsonl", cap_usd=1.0)
+    inner = ScriptedModel([])
+    inner.max_tokens = 2000
+    async def chat(messages):
+        return Reply("x", 15000, 1, 0.0, cost=0.0)      # 15000 + 400 fits; 15000 + 2000 would not
+    inner.chat = chat
+    assert asyncio.run(Hosted(inner, spend, "m", pricing={}).chat([])).text == "x"
 
 def test_hosted_records_spend_and_enforces_the_context_limit(tmp_path):
     spend = SpendLog(tmp_path / "u.jsonl", cap_usd=1.0)

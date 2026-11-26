@@ -24,21 +24,25 @@ from poltergeist.world import WorldConfig, load, run_world, world_logs
 RUNS = Path("runs")
 CAP_USD = 15.00
 CONTEXT_LIMIT = 16384   # the pinned vLLM server's --max-model-len
+PINNED_MAX_TOKENS = 400  # what the pinned server reserves for the reply
+HOSTED_MAX_TOKENS = 2000
 EFFORT_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 def reasoning_settings(entry: dict | None) -> tuple[dict, int]:
-    """extra_body and max_tokens from a catalogue `reasoning` object: off where possible, else lowest effort."""
+    """extra_body and max_tokens from a catalogue `reasoning` object.
+
+    Off wherever it is not mandatory (`enabled: false` was the least bad switch in the 2026-11-26 probe),
+    lowest effort where it is. max_tokens is 2,000 so reasoning cannot cut off the action; the context
+    stop stays at the pinned server's 400-token reserve. A model with no reasoning object gets nothing."""
     if entry is None:
-        return {}, 400
-    efforts = entry.get("supported_efforts") or []
-    if "none" in efforts:
-        return {"reasoning": {"effort": "none"}}, 400
+        return {}, HOSTED_MAX_TOKENS
     if not entry.get("mandatory"):
-        return {"reasoning": {"enabled": False}}, 400
+        return {"reasoning": {"enabled": False}}, HOSTED_MAX_TOKENS
+    efforts = entry.get("supported_efforts") or []
     if efforts:
-        return {"reasoning": {"effort": min(efforts, key=EFFORT_RANK.index)}}, 1200
-    return {}, 1200
+        return {"reasoning": {"effort": min(efforts, key=EFFORT_RANK.index)}}, HOSTED_MAX_TOKENS
+    return {}, HOSTED_MAX_TOKENS
 
 
 class Hosted:
@@ -56,8 +60,8 @@ class Hosted:
                       + r.completion_tokens * float(self.pricing.get("completion", 0)))
         self.spend.add(self.model_id, r.cost)
         self.spent += r.cost
-        if r.prompt_tokens + self.inner.max_tokens > self.limit:
-            raise ContextOverflow(f"{r.prompt_tokens} prompt tokens + {self.inner.max_tokens} > {self.limit}")
+        if r.prompt_tokens + PINNED_MAX_TOKENS > self.limit:
+            raise ContextOverflow(f"{r.prompt_tokens} prompt tokens + {PINNED_MAX_TOKENS} > {self.limit}")
         return r
 
 

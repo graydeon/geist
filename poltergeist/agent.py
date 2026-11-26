@@ -17,6 +17,7 @@ class Reply:
     reasoning: str | None = None     # logged, never shown to any agent
     provider: str | None = None
     model: str | None = None         # the model the server says answered
+    reasoning_tokens: int | None = None
 
 
 class ContextOverflow(Exception):
@@ -92,7 +93,8 @@ def reply_from(r, latency_s: float) -> Reply:
     reasoning = getattr(message, "reasoning", None) or getattr(message, "reasoning_content", None)
     return Reply(message.content or "", r.usage.prompt_tokens, r.usage.completion_tokens, latency_s,
                  cost=getattr(r.usage, "cost", None), reasoning=reasoning or None,
-                 provider=getattr(r, "provider", None), model=getattr(r, "model", None))
+                 provider=getattr(r, "provider", None), model=getattr(r, "model", None),
+                 reasoning_tokens=getattr(getattr(r.usage, "completion_tokens_details", None), "reasoning_tokens", None))
 
 
 @dataclass
