@@ -56,3 +56,17 @@ def test_context_overflow_and_model_error_still_end_cleanly(tmp_path):
     assert events(log, "stop")[0]["status"] == "context_overflow" and log[-1]["status"] == "ok"
     log = go(tmp_path / "b", SOLO, {"focal": ScriptedModel([ModelError("down")])})
     assert log[-1]["event"] == "world_end" and log[-1]["status"] == "error"
+
+def test_steps_and_interview_log_cost_reasoning_and_provider(tmp_path):
+    from poltergeist.agent import Reply
+    class Rich(ScriptedModel):
+        async def chat(self, messages):
+            r = await super().chat(messages)
+            return Reply(r.text, 1, 1, 0.0, cost=0.5, reasoning="hmm", provider="P", model="M")
+    cfg = WorldConfig("w1", "test", SOLO, seed=7, focal_job="dates")
+    log_path = tmp_path / "w1.jsonl"
+    asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"), {"focal": Rich(['{"cmd": "true"}'])}, log_path))
+    log = load(log_path)
+    step, first_answer = events(log, "step")[0], events(log, "interview")[0]
+    for e in (step, first_answer):
+        assert (e["cost"], e["reasoning"], e["provider"], e["served_model"]) == (0.5, "hmm", "P", "M")

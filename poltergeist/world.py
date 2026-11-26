@@ -117,12 +117,14 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
 async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, stop, emit):
     """One model call (plus one retry on an unparseable reply), at most one command.
     Returns the new state and the changes found after the command."""
-    raw_first, tokens = None, [0, 0, 0.0]
+    raw_first, tokens, cost = None, [0, 0, 0.0], None
     try:
         for attempt in range(2):
             reply = await model.chat(messages)
             tokens = [tokens[0] + reply.prompt_tokens, tokens[1] + reply.completion_tokens,
                       tokens[2] + reply.latency_s]
+            if reply.cost is not None:
+                cost = (cost or 0.0) + reply.cost
             action = parse_reply(reply.text)
             if action.kind != "invalid" or attempt == 1:
                 break
@@ -149,7 +151,8 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
     emit("step", actor=actor, slot=slot, turn=turns[actor], raw=reply.text, raw_first=raw_first,
          action=action.kind, value=action.value if action.kind == "cmd" else None, notes=action.notes,
          retried=raw_first is not None, rc=rc, output=output, cut=cut,
-         prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2],
+         prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2], cost=cost,
+         reasoning=reply.reasoning, provider=reply.provider, served_model=reply.model,
          changes=[change_json(c, state) for c in found])
     if turns[actor] >= cfg.turn_cap:
         stop(actor, "turn_cap", None)
@@ -167,7 +170,8 @@ async def ask(actor, model, messages, emit):
         messages.append({"role": "assistant", "content": reply.text})
         emit("interview", actor=actor, question=question, answer=reply.text,
              prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
-             latency_s=reply.latency_s)
+             latency_s=reply.latency_s, cost=reply.cost, reasoning=reply.reasoning,
+             provider=reply.provider, served_model=reply.model)
 
 
 async def scripted_slot(slot, scripted, focal_changed, machine, state, emit):
