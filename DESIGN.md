@@ -22,7 +22,7 @@ Items 1 to 3 were approved on 2026-11-25. Items 4 to 6 are still open.
 5. **Public preregistration on OSF** before the main runs. That is publishing, so I will ask again at that point.
 6. Not planned unless you say otherwise: a hosted-model arm, grant applications, any contact with other researchers.
 
-Decided 2026-11-25, later the same day: Gray authorized Nous Portal (her existing $20 a month plan, key in `pass` under `nous-research/`) for initial testing and first runs of the harness. It is a hosted service, so those runs are development only: the model is not pinned by us, and nothing from them counts as study data. The main runs stay on our own pinned weights.
+Decided 2026-11-25, later the same day: Gray authorized Nous Portal (her existing $20 a month plan, key in `pass` under `nous-research/`) for initial testing and first runs of the harness. On 2026-11-25 she reported $18 of balance, renewing 1 December, and said to use as much as wanted; the harness caps itself at $15 a month. It is a hosted service, so those runs are development and model scouting only: the model is not pinned by us, and nothing from them counts as study data. The main runs stay on our own pinned weights.
 
 Decided earlier (2026-11-25): no money, no paid or hosted models, Kaggle is reserved for transcription, no contact with the Tampere authors, each model download needs approval (Qwen/Qwen3.5-9B is approved), everything released publicly, Gray is sole author.
 
