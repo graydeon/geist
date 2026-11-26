@@ -138,6 +138,7 @@ async def main(args) -> None:
     run_dir = RUNS / args.run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     started = datetime.now().isoformat(timespec="seconds")
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     update_meta(run_dir, {"model": args.model, "extra_body": extra_body, "max_tokens": max_tokens,
                           "temperature": 0.7, "context_limit": CONTEXT_LIMIT,
                           "catalogue_reasoning": entry.get("reasoning"), "pricing": entry.get("pricing"),
@@ -168,7 +169,6 @@ async def main(args) -> None:
             for cfg, r in zip(worlds, results):
                 if isinstance(r, Exception):
                     print(f"{cfg.world_id}: failed: {type(r).__name__}: {r}", flush=True)
-    commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     update_meta(run_dir, {"model": args.model, **reasoning_seen(run_dir),
                           "replies_with_estimated_cost": sum(h.estimated for h in hosted),
                           "invocations": [{"argv": vars(args), "git_commit": commit, "start": started,
