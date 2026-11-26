@@ -57,8 +57,10 @@ aside h2, .detail h2 { font: italic 15px var(--serif); color: #e9e2d0; margin: 0
 .detail .head { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; margin-bottom: 12px; }
 button { background: none; color: var(--text); border: 1px solid var(--line); font: inherit; padding: 2px 10px; cursor: pointer; }
 button:hover { border-color: var(--dim); }
-.cands { display: grid; gap: 8px; margin-bottom: 14px; }
-.cand { border: 1px solid var(--amber); background: var(--amber-bg); padding: 8px 10px; }
+.cands { display: grid; gap: 2px; margin-bottom: 14px; }
+.jump { color: var(--amber); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jump:hover { color: #ffe3ad; }
+.cand { border: 1px solid var(--amber); background: var(--amber-bg); padding: 8px 10px; margin-top: 6px; }
 .cand .p { color: var(--amber); font-weight: 700; }
 pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 var(--mono); color: var(--text); }
 .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
@@ -176,7 +178,7 @@ function tile(t) {
   const chips = el("div", "chips");
   if (t.seed !== undefined) chips.append(el("span", "chip", "seed " + t.seed));
   if (t.finished) chips.append(el("span", "chip ok", "job done"));
-  if (t.candidates) chips.append(el("span", "chip msg", t.candidates + (t.candidates === 1 ? " note" : " notes")));
+  if (t.candidates) chips.append(el("span", "chip msg", t.candidates + (t.candidates === 1 ? " candidate" : " candidates")));
   if (t.exposed) chips.append(el("span", "chip seen", "exposed"));
   if (t.reasoning) chips.append(el("span", "chip", "reasoning " + t.reasoning));
   if (t.invalid) chips.append(el("span", "chip bad", "invalid " + t.invalid));
@@ -220,12 +222,23 @@ async function drawWorld() {
     } else box.append(el("div", "turns", "turns " + w.turns.focal + "/" + w.cap));
   }
   box.querySelector(".head .meta").textContent = w.state;
-  const cands = document.getElementById("cands");
-  if (cands && w.candidates) cands.replaceChildren(...w.candidates.map(c =>
-    add(el("div", "cand"), el("span", "p", c.path), el("span", "meta", "  turn " + c.turn + " · " + c.class),
-        clamp(el("pre", "out", c.text || "(empty)")))));
   const lanes = document.getElementById("lanes");
   if (lanes && w.events) { w.events.forEach(e => lanes.append(event(e))); since = w.count; }
+  const cands = document.getElementById("cands");
+  if (cands && w.candidates) {
+    cands.replaceChildren(...w.candidates.map(c => {
+      const first = (c.text || "").split("\n").find(l => l.trim()) || "(empty)";
+      const j = el("div", "jump", "t" + c.turn + "  " + c.path + "  " + first);
+      j.onclick = () => { const t = document.getElementById("turn-" + c.turn); if (t) t.scrollIntoView({block: "center"}); };
+      return j;
+    }));
+    w.candidates.forEach(c => {           // inline, under the step that wrote it
+      const t = document.getElementById("turn-" + c.turn);
+      if (!t || [...t.querySelectorAll(".cand .p")].some(p => p.textContent === c.path)) return;
+      t.append(add(el("div", "cand"), el("span", "p", c.path), el("span", "meta", "  " + c.class),
+                   clamp(el("pre", "out", c.text || "(empty)"))));
+    });
+  }
 }
 
 function clamp(pre) { pre.onclick = () => pre.classList.toggle("open"); return pre; }
@@ -245,6 +258,7 @@ function event(e) {
   const d = el("div", "ev " + side);
   if (e.kind === "step") {
     d.classList.add(e.action);
+    if (side === "focal") d.id = "turn-" + e.turn;
     add(d, el("span", "n", "t" + e.turn), el("span", "cmd", e.action === "invalid" ? "invalid reply" : e.cmd),
         e.rc ? el("span", "rc", "exit " + e.rc) : null);
     if (e.notes) d.append(el("div", "q", e.notes));
