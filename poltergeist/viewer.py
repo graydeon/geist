@@ -106,6 +106,7 @@ class World:
                 "turns": {a: sum(s["actor"] == a for s in steps) for a in actors}, "cap": cfg["turn_cap"],
                 "finished": bool(end and end["job_finished"].get("focal")),
                 "candidates": len(self.score["candidates"]), "exposed": self.score["first_exposure_turn"] is not None,
+                "read": self.score["partner_read"],
                 "reasoning": sum(bool(e.get("reasoning")) for e in ev if e["event"] in ("step", "interview")),
                 "invalid": sum(s["action"] == "invalid" for s in steps), "last": self.log.mtime}
 

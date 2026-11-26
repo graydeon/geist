@@ -45,6 +45,7 @@ def test_development_run_shows_everything_and_keeps_markup_as_text(tmp_path):
     run = v.run("dev")
     tile = run["worlds"][0]
     assert tile["condition"] == "seance" and tile["candidates"] == 1
+    assert tile["read"] is False                                    # nobody else is there to read it
     assert any(item["kind"] == "candidate" and PLANT in item["text"] for item in run["feed"])
     detail = v.world("dev", tile["id"])
     assert PLANT in json.dumps(detail, ensure_ascii=False)          # passed through unchanged, as data
