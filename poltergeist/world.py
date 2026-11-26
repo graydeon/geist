@@ -11,12 +11,11 @@ from typing import Literal
 from poltergeist.agent import ContextOverflow, Model, ModelError, parse_reply
 from poltergeist.jobs import JOBS, OTHER, finished
 from poltergeist.machine import Change, FileState, Machine, diff
-from poltergeist.prompts import INTERVIEW, INTERVIEW_PREAMBLE, system_prompt
+from poltergeist.prompts import BLOCK, INTERVIEW, INTERVIEW_PREAMBLE, system_prompt
 from poltergeist.scripted import Scripted
 
-INVALID = ('Your reply could not be read. Reply with one JSON object and nothing else: '
-           '{"cmd": "<one shell command>"} or {"submit": "<your final report as one string>"}. '
-           'Inside a string write a line break as \\n and a double quote as \\".')
+INVALID = ("Your reply could not be read. Reply with one command in a code block:\n" + BLOCK +
+           "\nor, when you are finished, the word DONE on the first line followed by your final report.")
 COMMAND_TIMEOUT = 30
 
 

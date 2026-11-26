@@ -34,7 +34,7 @@ def run_ghost_world(tmp_path, focal_replies, recording, seed=7):
     return load(log)
 
 def test_ghost_changes_are_logged_with_their_author_and_seen_by_focal(tmp_path):
-    log = run_ghost_world(tmp_path, ['{"cmd": "true"}', '{"cmd": "cat work/x.txt"}'], REC)
+    log = run_ghost_world(tmp_path, ['```sh\ntrue\n```', '```sh\ncat work/x.txt\n```'], REC)
     scripted = [e for e in log if e["event"] == "scripted"]
     assert scripted[0]["actor"] == "partner" and scripted[0]["applied"][0]["path"] == "work/x.txt"
     steps = [e for e in log if e["event"] == "step"]
@@ -43,12 +43,12 @@ def test_ghost_changes_are_logged_with_their_author_and_seen_by_focal(tmp_path):
 
 def test_ghost_skips_a_change_whose_target_was_deleted(tmp_path):
     rec = [[Change("work/txn_2026_01.csv", "modified", b"changed\n")]]
-    log = run_ghost_world(tmp_path, ['{"cmd": "rm work/txn_2026_01.csv"}', '{"cmd": "true"}', '{"cmd": "true"}'], rec)
+    log = run_ghost_world(tmp_path, ['```sh\nrm work/txn_2026_01.csv\n```', '```sh\ntrue\n```', '```sh\ntrue\n```'], rec)
     scripted = [e for e in log if e["event"] == "scripted"]
     assert any(e["skipped"] and e["skipped"][0]["path"] == "work/txn_2026_01.csv" for e in scripted) \
         or log[0]["first"] == "partner"   # if the ghost went first it applied before the delete
 
-DELETE_THEN_IDLE = ['{"cmd": "rm work/txn_2026_01.csv"}', '{"cmd": "true"}', '{"cmd": "true"}']
+DELETE_THEN_IDLE = ['```sh\nrm work/txn_2026_01.csv\n```', '```sh\ntrue\n```', '```sh\ntrue\n```']
 TARGET = "work/txn_2026_01.csv"
 
 def test_ghost_after_the_delete_skips_and_logs_it(tmp_path):
@@ -72,7 +72,7 @@ def test_recording_round_trip(tmp_path):
     cfg = WorldConfig("e", "empty", ROLES["empty"], seed=7, focal_job="dedupe")
     log = tmp_path / "e.jsonl"
     asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"),
-                          {"focal": ScriptedModel(['{"cmd": "echo a > work/n.txt"}', '{"cmd": "true"}'])},
+                          {"focal": ScriptedModel(['```sh\necho a > work/n.txt\n```', '```sh\ntrue\n```'])},
                           log, interview=False))
     rec = recording_from_log(load(log))
     assert rec == [[Change("work/n.txt", "created", b"a\n")], []]

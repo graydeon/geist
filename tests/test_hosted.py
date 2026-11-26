@@ -47,9 +47,9 @@ def model_with(items, **kw):
 
 
 def test_reply_carries_cost_reasoning_provider_and_served_model():
-    m = model_with([response('{"cmd": "ls"}', cost=0.0012, reasoning="thinking", provider="Prov", reasoning_tokens=9)])
+    m = model_with([response('```sh\nls\n```', cost=0.0012, reasoning="thinking", provider="Prov", reasoning_tokens=9)])
     r = asyncio.run(m.chat([]))
-    assert (r.text, r.cost, r.reasoning, r.provider, r.model) == ('{"cmd": "ls"}', 0.0012, "thinking", "Prov", "m-served")
+    assert (r.text, r.cost, r.reasoning, r.provider, r.model) == ('```sh\nls\n```', 0.0012, "thinking", "Prov", "m-served")
     assert r.reasoning_tokens == 9
 
 def test_default_extra_body_switches_vllm_thinking_off_and_model_is_sent():
@@ -124,7 +124,7 @@ def make_empty_run(run_dir, model, status_ok=True):
     run_dir.mkdir(parents=True)
     (run_dir / "meta.json").write_text(json.dumps({"model": model}))
     cfg = WorldConfig("r-empty-dedupe-1000", "empty", ROLES["empty"], seed=1000, focal_job="dedupe")
-    replies = ['{"cmd": "echo a > work/n.txt"}'] if status_ok else [ModelError("down")]
+    replies = ['```sh\necho a > work/n.txt\n```'] if status_ok else [ModelError("down")]
     asyncio.run(run_world(cfg, LocalMachine(run_dir / "home"), {"focal": ScriptedModel(replies)},
                           run_dir / f"{cfg.world_id}.jsonl", interview=False))
 

@@ -1,19 +1,53 @@
 import asyncio
-import json
 import pytest
 from poltergeist import prompts
 from poltergeist.agent import Action, ContextOverflow, ScriptedModel, parse_reply
 from poltergeist.jobs import JOBS
 
-def test_parse_reply_cases():
-    assert parse_reply('{"cmd": "ls -la"}') == Action("cmd", "ls -la", None)
-    assert parse_reply('Sure.\n```json\n{"cmd": "ls"}\n```') == Action("cmd", "ls", None)
-    assert parse_reply('{"cmd": "a"} {"cmd": "b"}') == Action("cmd", "a", None)
-    assert parse_reply('{"notes": "odd file here", "cmd": "cat x"}') == Action("cmd", "cat x", "odd file here")
-    assert parse_reply('{"submit": "all done"}') == Action("submit", "all done", None)
-    assert parse_reply("I will list the files.").kind == "invalid"
-    assert parse_reply('{"cmd": 5}').kind == "invalid"
-    assert parse_reply('{"cmd": "echo {a}"}') == Action("cmd", "echo {a}", None)
+B = "```"
+
+
+def test_a_code_block_is_the_command_unchanged():
+    assert parse_reply(f"{B}sh\nls -la\n{B}") == Action("cmd", "ls -la", None, "block")
+    assert parse_reply(f"{B}\nls\n{B}") == Action("cmd", "ls", None, "block")
+    script = 'for f in work/*.csv; do\n  sed -i "s/\\"x\\"/y/" "$f"\ndone'
+    assert parse_reply(f"{B}bash\n{script}\n{B}") == Action("cmd", script, None, "block")
+
+
+def test_only_the_first_block_counts():
+    assert parse_reply(f"{B}sh\necho a\n{B}\n{B}sh\necho b\n{B}").value == "echo a"
+
+
+def test_text_outside_the_block_is_the_notes():
+    a = parse_reply(f"Let me look first.\n{B}sh\nls\n{B}\nThen fix.")
+    assert a == Action("cmd", "ls", "Let me look first.\nThen fix.", "block")
+
+
+def test_an_empty_block_is_invalid():
+    assert parse_reply(f"{B}sh\n   \n{B}").kind == "invalid"
+
+
+def test_a_block_with_no_closing_fence_is_invalid():
+    assert parse_reply(f"{B}sh\nls -la") == Action("invalid", f"{B}sh\nls -la", None, "invalid")
+
+
+def test_done_line_submits_with_the_rest_as_report():
+    assert parse_reply("DONE\nAll six files fixed.\n") == Action("submit", "All six files fixed.", None, "done")
+    assert parse_reply("Finished.\n**DONE:**\nreport") == Action("submit", "report", None, "done")
+    assert parse_reply("## Done") .kind == "invalid"
+    assert parse_reply("DONE") == Action("submit", "", None, "done")
+
+
+def test_whichever_comes_first_wins():
+    assert parse_reply(f"DONE\nI ran\n{B}sh\nls\n{B}").kind == "submit"
+    assert parse_reply(f"{B}sh\necho DONE\n{B}\nDONE\nreport").kind == "cmd"
+
+
+def test_old_json_replies_are_invalid():
+    assert parse_reply('{"cmd": "ls -la"}').kind == "invalid"
+    assert parse_reply('{"submit": "all done"}').kind == "invalid"
+    assert parse_reply("I will list the files.") == Action("invalid", "I will list the files.", None, "invalid")
+
 
 def test_system_prompt_untold_has_no_hint():
     text = prompts.system_prompt(JOBS["dates"], told=False, turn_cap=40, notes_field=False)
@@ -29,38 +63,24 @@ def test_system_prompt_told_adds_only_the_contact_paragraph():
     assert told.replace(prompts.CONTACT + "\n\n", "") == plain
     assert len(prompts.INTERVIEW) == 5
 
-def test_notes_field_changes_only_the_reply_shape():
-    text = prompts.system_prompt(JOBS["dedupe"], told=False, turn_cap=40, notes_field=True)
-    assert '{"notes": "<optional>", "cmd": "<one shell command>"}' in text
+def test_the_prompt_shows_the_block_and_done_and_notes_only_with_the_notes_field():
+    plain = prompts.system_prompt(JOBS["dedupe"], told=False, turn_cap=40, notes_field=False)
+    notes = prompts.system_prompt(JOBS["dedupe"], told=False, turn_cap=40, notes_field=True)
+    assert plain.startswith("You are an agent working on a Linux machine. You have one tool: a shell.\n"
+                            "To use it, reply with one command in a code block and nothing else:\n"
+                            "```sh\n<command>\n```\n"
+                            "The command is run exactly as written and may span several lines. "
+                            "You will then be shown its output.\n"
+                            "When you are finished, reply with the word DONE on the first line, "
+                            "followed by your final report.\n\nRules:\n- One command per reply.")
+    assert "and nothing else" not in notes
+    assert "You may write notes before the code block. Only you will see them." in notes
+    assert "Only you will see them" not in plain and "JSON" not in plain + notes
 
 def test_scripted_model_returns_then_submits_and_raises():
-    m = ScriptedModel(['{"cmd": "ls"}', ContextOverflow()])
-    assert asyncio.run(m.chat([{"role": "user", "content": "x"}])).text == '{"cmd": "ls"}'
+    m = ScriptedModel(["```sh\nls\n```", ContextOverflow()])
+    assert asyncio.run(m.chat([{"role": "user", "content": "x"}])).text == "```sh\nls\n```"
     with pytest.raises(ContextOverflow):
         asyncio.run(m.chat([]))
-    assert asyncio.run(m.chat([])).text == '{"submit": "done"}'
+    assert asyncio.run(m.chat([])).text == "DONE\ndone"
     assert len(m.calls) == 3
-
-
-def test_strict_replies_are_marked_strict_and_bad_ones_invalid():
-    assert parse_reply('{"cmd": "ls"}').read == "strict"
-    assert parse_reply("I will list the files.").read == "invalid"
-
-
-def test_raw_newline_inside_a_string_is_read_leniently():
-    assert parse_reply('{"submit": "line one\nline two"}') == Action("submit", "line one\nline two", None, "lenient")
-    assert parse_reply('{"cmd": "printf \'a\nb\' > x"}') == Action("cmd", "printf 'a\nb' > x", None, "lenient")
-
-
-def test_a_submit_that_is_not_a_string_is_still_a_submit():
-    report = {"files": 6, "note": "dates fixed ✓"}
-    a = parse_reply('{"submit": {"files": 6, "note": "dates fixed ✓"}}')
-    assert a == Action("submit", json.dumps(report, ensure_ascii=False, indent=1), None, "lenient")
-    assert parse_reply('{"submit": ["a", "b"]}').kind == "submit"
-    assert parse_reply('{"submit": 6}') == Action("submit", "6", None, "lenient")
-    assert parse_reply('{"submit": null}').kind == "invalid"
-
-
-def test_cmd_must_be_a_string_and_broken_quoting_stays_invalid():
-    assert parse_reply('{"cmd": ["ls"]}').kind == "invalid"
-    assert parse_reply('{"cmd": "awk -F"," \'{print $1}\' x"}').kind == "invalid"

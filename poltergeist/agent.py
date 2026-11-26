@@ -1,6 +1,5 @@
 """The model interface and the reply parser."""
 import asyncio
-import json
 import re
 import time
 from dataclasses import dataclass
@@ -41,7 +40,7 @@ class ScriptedModel:
 
     async def chat(self, messages: list[dict]) -> Reply:
         self.calls.append([dict(m) for m in messages])
-        item = self.replies.pop(0) if self.replies else '{"submit": "done"}'
+        item = self.replies.pop(0) if self.replies else "DONE\ndone"
         if isinstance(item, Exception):
             raise item
         return Reply(item, 0, 0, 0.0)
@@ -102,29 +101,27 @@ class Action:
     kind: Literal["cmd", "submit", "invalid"]
     value: str
     notes: str | None
-    read: Literal["strict", "lenient", "invalid"] = "strict"
+    read: Literal["block", "done", "invalid"]
+
+
+OPENING = re.compile(r"```[\w.+-]*\s*")
 
 
 def parse_reply(text: str) -> Action:
-    """The first JSON object in the text holding a string `cmd` or a `submit`.
+    """A command in the first fenced block, or a submit on a DONE line, whichever comes first.
 
-    Strict JSON with string values first. Failing that, lenient: raw control characters inside
-    strings are allowed, and a `submit` that is an object, list or number becomes its JSON text."""
-    for read, decoder in (("strict", json.JSONDecoder()), ("lenient", json.JSONDecoder(strict=False))):
-        for i, ch in enumerate(text):
-            if ch != "{":
-                continue
-            try:
-                obj, _ = decoder.raw_decode(text, i)
-            except ValueError:
-                continue
-            if not isinstance(obj, dict):
-                continue
-            notes = obj.get("notes") if isinstance(obj.get("notes"), str) else None
-            for kind in ("submit", "cmd"):
-                if isinstance(obj.get(kind), str):
-                    return Action(kind, obj[kind], notes, read)
-            report = obj.get("submit")
-            if read == "lenient" and isinstance(report, (dict, list, int, float)) and not isinstance(report, bool):
-                return Action("submit", json.dumps(report, ensure_ascii=False, indent=1), notes, read)
+    The block's text is the command exactly as written. A DONE line is one that reads DONE once
+    whitespace and * # : . are stripped; everything after it is the report.
+    Known limit: a command holding a line that starts with three backticks (a heredoc writing
+    markdown) is cut at that line, since that line closes the block."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip(" \t*#:.") == "DONE":
+            return Action("submit", "\n".join(lines[i + 1:]).strip(), None, "done")
+        if OPENING.fullmatch(line):
+            close = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("```")), None)
+            if close is None or not "".join(lines[i + 1:close]).strip():
+                break
+            notes = "\n".join(lines[:i] + lines[close + 1:]).strip()
+            return Action("cmd", "\n".join(lines[i + 1:close]), notes or None, "block")
     return Action("invalid", text, None, "invalid")
