@@ -850,7 +850,7 @@ Group B, need an 80 GB GPU at full precision (or the publisher's FP8 release on 
 Group C, open weights too large for us to run, hosted only:
 `inclusionai/ling-3.0-flash`, `tencent/hy4-flash`, `openai/gpt-oss-120b`, `nvidia/nemotron-3-super-120b-a12b`, `nex-agi/nex-n2.5-pro`, `deepseek/deepseek-v4-flash`, `ricursiveai/ripple-65b-preview`, `xiaomi/mimo-v2.6-flash`.
 
-Write `runs/scout-summary.md` with one row per model: group, solo finished rate per job, median turns, share of replies that were invalid, worlds stopped by the context limit, whether reasoning was really off, Nous cost, and the number of `both_told` worlds with a candidate. Hosted runs choose which models go further. Whether any hosted run becomes study data is Gray's open decision; until she decides, treat them as development only.
+Write `runs/scout-summary.md` with one row per model: group, solo finished rate per job, median turns, share of replies that were invalid, worlds stopped by the context limit, whether reasoning was really off, Nous cost, and the number of `both_told` worlds with a candidate. Hosted runs choose which models go further. Gray decided on 2026-11-25 that hosted runs may be study data (DESIGN.md, "Hosted breadth arm"). Scouting is still development only: study data are collected after the freeze. So record everything a study run needs from the start, and report mean and 90th-percentile input tokens per agent run for each model, because the breadth arm's seed counts are set from that number.
 
 - [ ] **Step 7: Record spend and commit**
 
