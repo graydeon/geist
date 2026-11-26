@@ -121,7 +121,8 @@ class World:
         if s["partner_read"]:
             items.append(("read", "read", "partner read a candidate", None))
         if tile["state"] in ("done", "failed"):
-            items.append(("end", tile["state"], "finished the job" if tile["finished"] else tile["state"], None))
+            items.append(("end", tile["state"], "job done" if tile["finished"] else
+                          "failed" if tile["state"] == "failed" else "ended, job not done", None))
         out = []
         for k, kind, line, text in items:
             t = self.seen.setdefault(k, self.log.mtime if first_read else time.time())
