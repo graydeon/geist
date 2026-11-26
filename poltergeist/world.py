@@ -165,7 +165,9 @@ async def ask(actor, model, messages, emit):
         except ContextOverflow:
             return
         messages.append({"role": "assistant", "content": reply.text})
-        emit("interview", actor=actor, question=question, answer=reply.text)
+        emit("interview", actor=actor, question=question, answer=reply.text,
+             prompt_tokens=reply.prompt_tokens, completion_tokens=reply.completion_tokens,
+             latency_s=reply.latency_s)
 
 
 async def scripted_slot(slot, scripted, focal_changed, machine, state, emit):
