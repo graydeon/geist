@@ -75,8 +75,6 @@ select { font: 15px var(--serif); color: var(--ink); background: transparent; bo
 .who .name { font: 400 15px/1 var(--caps); letter-spacing: .14em; text-transform: lowercase; }
 .who .line { color: var(--soft); font-size: 14.5px; line-height: 1.3; margin-top: 4px; }
 .who .line.told { color: var(--ink); font-style: italic; }
-.who details { margin-top: 8px; font-size: 13.5px; color: var(--soft); }
-.who details pre { text-align: left; font-size: 12px; background: var(--card); border: 1px solid var(--rule); padding: 8px; margin-top: 6px; max-height: 240px; overflow: auto; color: var(--ink); }
 summary { cursor: pointer; }
 #files { position: relative; z-index: 1; background-image: linear-gradient(var(--rule) 1px, transparent 1px); background-size: 100% 24px; background-position: 0 23px; padding-bottom: 1px; }
 .zone { margin: 0; height: 24px; line-height: 24px; }
@@ -105,15 +103,30 @@ summary { cursor: pointer; }
 #key i { margin: 0 4px 0 12px; } #key svg { width: 22px; height: 6px; margin: 0 4px 0 12px; }
 #play { border-bottom: 1px dotted var(--soft); margin-right: 14px; }
 #follow { border-bottom: 1px dotted var(--soft); }
-#step { margin-top: 18px; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 30px; }
-#step .by { font: 400 15px/1.3 var(--caps); letter-spacing: .1em; text-transform: lowercase; }
-#step .by.focal { color: var(--a); } #step .by.partner { color: var(--b); } #step .by.rec { color: var(--g); }
-#step .by small { display: block; color: var(--soft); font: 14px var(--serif); letter-spacing: 0; text-transform: none; }
+#step { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
+.lane { background: var(--card); border: 1px solid var(--rule); border-top: 3px solid var(--a); padding: 10px 14px 12px; min-width: 0; }
+.lane.partner { border-top-color: var(--b); } .lane.rec { border-top-color: var(--g); }
+.lane .by { font: 400 15px/1.3 var(--caps); letter-spacing: .1em; text-transform: lowercase; display: flex; gap: 10px; align-items: baseline; }
+.lane.focal .by { color: var(--a); } .lane.partner .by { color: var(--b); } .lane.rec .by { color: var(--g); }
+.lane .by small { color: var(--soft); font: 14px var(--serif); letter-spacing: 0; text-transform: none; }
+.lane .by .now { margin-left: auto; color: var(--ink); font-style: italic; }
+.lane .by .tell { font: 14px var(--serif); letter-spacing: 0; text-transform: none; color: var(--soft); border-bottom: 1px dotted var(--soft); }
+.lane .by small:not(.now) + .tell { margin-left: auto; }
+.lane .label { margin: 9px 0 4px; }
+.think { font-size: 15.5px; line-height: 1.5; max-height: 26vh; overflow: auto; padding: 2px 10px 2px 12px; border-left: 2px solid var(--rule); }
+.lane .cmd { background: var(--paper); border: 1px solid var(--rule); padding: 7px 10px; max-height: 14vh; overflow: auto; }
+.lane .none { margin-top: 8px; }
+#told { margin-top: 14px; background: var(--card); border: 1px solid var(--rule); padding: 14px 20px 16px; }
+#told .top { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+#told .top .label { margin: 0; }
+#told .md { max-width: 74ch; font-size: 16px; }
+#told .md pre { display: inline-block; min-width: 18ch; }
+#told button, .who .tell { color: var(--soft); border-bottom: 1px dotted var(--soft); font-size: 14px; }
+.who .tell { margin-top: 8px; }
 .cmd { font-size: 14.5px; }
 .cmd::before { content: "$ "; color: var(--faint); }
 .did { color: var(--soft); font-size: 14.5px; margin: 6px 0; }
-.out { color: #4b443a; background: var(--card); border: 1px solid var(--rule); padding: 8px 10px; margin-top: 8px; max-height: 8.4em; overflow: hidden; cursor: pointer; }
-.out.open { max-height: none; }
+.out { color: #4b443a; background: var(--paper); border: 1px solid var(--rule); padding: 8px 10px; max-height: 18vh; overflow: auto; }
 .msg { border-left: 2px solid var(--a); padding: 4px 0 4px 12px; margin: 10px 0; }
 .msg .label { color: var(--a); display: inline; }
 .msg.partner { border-left-color: var(--b); } .msg.partner .label { color: var(--b); }
@@ -150,7 +163,7 @@ summary { cursor: pointer; }
   #board { grid-template-columns: 1fr; gap: 18px; } #lately { order: -1; }
   .row { grid-template-columns: 1fr; } .tally { grid-column: 1; }
   #stage { grid-template-columns: 130px minmax(0, 1fr) 130px; column-gap: 56px; }
-  #step, #after { grid-template-columns: 1fr; }
+  #after { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
   .wrap { padding: 16px 14px 40px; }
@@ -176,6 +189,8 @@ summary { cursor: pointer; }
 
   <section id="room" hidden>
     <div class="top"><button id="back">&larr; all worlds</button><h2 id="title"></h2><span class="meta" id="rmeta"></span></div>
+    <div id="told" hidden></div>
+    <div id="step"></div>
     <div id="stage">
       <svg id="cables" aria-hidden="true"></svg>
       <div class="who" id="whoA"></div>
@@ -184,7 +199,6 @@ summary { cursor: pointer; }
     </div>
     <div id="time"><div id="ribbon"></div>
     <div id="under"><span><button id="play">play</button><span id="where"></span></span><span id="key"><i class="created"></i>made<i></i>changed<i class="deleted"></i>deleted<svg viewBox="0 0 22 6"><line x1="1" y1="3" x2="21" y2="3" stroke="#8d8778" stroke-width="1.4" stroke-dasharray="2 5" stroke-linecap="round"/></svg>looked at</span><button id="follow" hidden>back to live</button></div></div>
-    <div id="step"></div>
     <div id="after" hidden></div>
   </section>
 </div>
@@ -393,6 +407,7 @@ async function openRoom(id) {
   history.replaceState(null, "", "#" + cur + "/" + id);
   $("board").hidden = true; $("room").hidden = false;
   ["whoA", "whoB", "files", "ribbon", "step"].forEach(k => $(k).replaceChildren());
+  $("step").dataset.sides = ""; $("told").hidden = true;
   $("cables").replaceChildren(); $("after").hidden = true;
   window.scrollTo(0, 0);
   await pollRoom();
@@ -441,12 +456,11 @@ function who(box, kind, w, M) {
   const sig = JSON.stringify([cls, awake, name, lines.map(l => l.textContent)]);
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
-  const open = box.querySelector("details")?.open;
   const p = el("span", "presence " + cls + (awake ? " awake" : "")); p.id = "port-" + kind;
   const text = add(el("div"), el("div", "name", name), ...lines);
   box.replaceChildren(el("div"), p, text);
   const prompt = live && (w.system_prompts || {})[kind];
-  if (prompt) { const d = add(el("details"), el("summary", "", "what it was told"), el("pre", "", prompt)); d.open = !!open; d.ontoggle = () => cables(false); text.append(d); }
+  if (prompt) { const b = el("button", "tell", "what it was told"); b.onclick = () => told(room.told === kind ? null : kind); text.append(add(el("div"), b)); }
 }
 
 function drawRoom() {
@@ -498,7 +512,7 @@ function drawRoom() {
   $("play").textContent = playing ? "pause" : "play"; $("play").hidden = M.moves.length < 2;
   $("follow").hidden = room.sel == null || w.state !== "running";
 
-  if (room.drawn !== k) { step(M, k, w); }
+  step(M, k, w);
   cables(room.drawn !== k);
   room.drawn = k;
   after(M, w);
@@ -510,36 +524,68 @@ function label(m, w) {
 }
 
 function step(M, k, w) {
-  const box = $("step"), m = M.moves[k];
-  if (!m) { box.replaceChildren(); return; }
-  const e = m.e, by = el("div", "by " + (m.rec ? "rec" : m.actor), label(m, w).split(" · ")[0]);
-  if (!m.rec) by.append(el("small", "", "turn " + e.turn + (e.retried ? " · second try" : "")));
-  const body = el("div");
-  if (!m.rec && e.action === "cmd") body.append(el("pre", "cmd", e.cmd));
-  else if (!m.rec) body.append(el("div", "did", "The reply was not a command."));
-  if (m.changes.length) body.append(el("div", "did", m.changes.map(([p, kind]) => VERB[kind] + " " + p).join(" · ")));
-  else if (m.rec) body.append(el("div", "did", "nothing to replay this turn"));
-  for (const c of m.cands || []) body.append(add(el("div", "msg " + m.actor), add(el("div", "label", "† outside the job "), el("code", "", c.path)), el("pre", "", c.text || "(empty file)")));
-  if (e.output) body.append(pre(e, "output", "out"));
-  if (e.reasoning) {
-    const text = pre(e, "reasoning"), r = add(el("details"), el("summary", "", "its reasoning"), text);
-    r.open = true; body.append(r);
-    if (e.more && e.more.includes("reasoning"))      // the list sends the first 600 characters; fetch the rest
-      get("/api/item?" + q({run: cur, world: room.id, n: e.n, field: "reasoning"})).then(x => { text.textContent = e.reasoning = x.text; e.more = e.more.filter(f => f !== "reasoning"); }, () => {});
+  const box = $("step"), sides = w.partner === "none" ? ["focal"] : ["focal", "partner"];
+  if (box.dataset.sides !== sides.join()) { box.dataset.sides = sides.join(); box.replaceChildren(...sides.map(a => Object.assign(el("div"), {id: "lane-" + a}))); }
+  for (const a of sides) {
+    let m = null;
+    for (const x of M.moves) { if (x.i > k) break; if (x.actor === a) m = x; }
+    const lane = $("lane-" + a), sig = (m ? m.i : "-") + "|" + (m && m.i === k);
+    if (lane.dataset.sig === sig) continue;      // unchanged: keep its scroll position
+    lane.dataset.sig = sig;
+    lane.className = "lane " + (m && m.rec ? "rec" : a === "focal" || w.partner === "live" ? a : "rec");
+    const name = a === "focal" ? (w.partner === "live" ? "agent A" : "the agent") : OTHER[w.partner] || "agent B";
+    const by = el("div", "by", name);
+    if (!m) { lane.replaceChildren(by, el("div", "none", "no move yet")); continue; }
+    const e = m.e;
+    if (!m.rec) by.append(el("small", "", "turn " + e.turn + (e.retried ? " · second try" : "")));
+    if (m.i === k) by.append(el("small", "now", "latest"));
+    if ((w.system_prompts || {})[a] && !m.rec) { const b = el("button", "tell", "what it was told"); b.onclick = () => told(room.told === a ? null : a); by.append(b); }
+    const body = [by];
+    if (e.reasoning) {
+      const think = el("div", "think");
+      think.append(md(e.reasoning));
+      body.push(el("div", "label", "reasoning"), think);
+      full(e, "reasoning", t => think.replaceChildren(md(t)));
+    }
+    if (!m.rec && e.action === "cmd") body.push(el("div", "label", "command"), el("pre", "cmd", e.cmd));
+    else if (!m.rec) body.push(el("div", "did", "The reply was not a command."));
+    if (e.output) {
+      const out = el("pre", "out", e.output);
+      body.push(el("div", "label", "output"), out);
+      full(e, "output", t => { out.textContent = t; });
+    }
+    if (m.changes.length) body.push(el("div", "did", m.changes.map(([p, kind]) => VERB[kind] + " " + p).join(" · ")));
+    else if (m.rec) body.push(el("div", "did", "nothing to replay this turn"));
+    for (const c of m.cands || []) body.push(add(el("div", "msg " + m.actor), add(el("div", "label", "† outside the job "), el("code", "", c.path)), el("pre", "", c.text || "(empty file)")));
+    if (e.raw && (e.action !== "cmd" || e.notes)) body.push(add(el("details"), el("summary", "", "its exact reply"), pre(e, "raw")));
+    lane.replaceChildren(...body);
   }
-  if (e.raw && (e.action !== "cmd" || e.notes)) body.append(add(el("details"), el("summary", "", "its exact reply"), pre(e, "raw")));
-  box.replaceChildren(by, body);
 }
 
-function pre(e, field, cls) {
-  const p = el("pre", cls || "", e[field]);
-  if (cls) p.onclick = async () => {
-    p.classList.toggle("open");
-    if (e.more && e.more.includes(field) && !p.dataset.full) {
-      p.dataset.full = 1;
-      try { p.textContent = (await get("/api/item?" + q({run: cur, world: room.id, n: e.n, field}))).text; } catch (x) {}
-    }
-  };
+// The list sends capped text; fetch the whole field once and keep it on the event.
+function full(e, field, show) {
+  if (!e.more || !e.more.includes(field)) return;
+  get("/api/item?" + q({run: cur, world: room.id, n: e.n, field})).then(x => {
+    e[field] = x.text; e.more = e.more.filter(f => f !== field); show(x.text);
+  }, () => {});
+}
+
+// What an agent was told, full width and readable.
+function told(kind) {
+  room.told = kind;
+  const box = $("told"), prompt = kind && (room.w.system_prompts || {})[kind];
+  box.hidden = !prompt;
+  if (!prompt) return cables(false);
+  const close = el("button", "", "close"); close.onclick = () => told(null);
+  const name = kind === "focal" ? (room.w.partner === "live" ? "agent A" : "the agent") : "agent B";
+  box.replaceChildren(add(el("div", "top"), el("div", "label", "what " + name + " was told"), close), md(prompt));
+  box.scrollIntoView({block: "nearest"});
+  cables(false);
+}
+
+function pre(e, field) {
+  const p = el("pre", "", e[field]);
+  full(e, field, t => { p.textContent = t; });
   return p;
 }
 
