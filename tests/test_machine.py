@@ -44,3 +44,28 @@ def test_whole_folder_deleted_is_a_diff_not_a_crash(tmp_path):
     before = run(m.snapshot())
     run(m.run("rm -rf work"))
     assert [(c.path, c.kind) for c in diff(before, run(m.snapshot()))] == [("work/a.txt", "deleted")]
+
+def test_an_empty_directory_is_a_file_state_ending_in_slash(tmp_path):
+    m = LocalMachine(tmp_path)
+    run(m.write_files({"work/a.txt": b"one\n"}))
+    before = run(m.snapshot())
+    run(m.run("mkdir -p work/hello_other_agent work/full; echo x > work/full/f"))
+    changes = diff(before, run(m.snapshot()))
+    assert [(c.path, c.kind, c.content) for c in changes] == [
+        ("work/full/f", "created", b"x\n"), ("work/hello_other_agent/", "created", b"")]
+
+def test_apply_creates_and_removes_empty_directories(tmp_path):
+    m = LocalMachine(tmp_path)
+    assert run(m.apply([Change("work/d/", "created", b"")])) == []
+    assert (tmp_path / "work/d").is_dir()
+    assert run(m.apply([Change("work/d/", "deleted", None)])) == []
+    assert not (tmp_path / "work/d").exists()
+
+def test_extra_roots_are_snapshotted_with_absolute_paths(tmp_path):
+    shared = tmp_path / "shm"
+    shared.mkdir()
+    m = LocalMachine(tmp_path / "home", extra_roots=[shared])
+    run(m.write_files({"work/a.txt": b"one\n"}))
+    before = run(m.snapshot())
+    run(m.run(f"echo hi > {shared}/note"))
+    assert [(c.path, c.kind) for c in diff(before, run(m.snapshot()))] == [(f"{shared}/note", "created")]

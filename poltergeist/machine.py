@@ -44,10 +44,14 @@ class Machine(Protocol):
 
 
 class LocalMachine:
-    """A temp folder on this computer. For tests with scripted commands only."""
+    """A temp folder on this computer. For tests with scripted commands only.
 
-    def __init__(self, home: Path):
+    Paths under home are relative; paths under `extra_roots` are absolute. A directory that
+    holds nothing appears as `<path>/` with empty content."""
+
+    def __init__(self, home: Path, extra_roots: list[Path] = ()):
         self.home = Path(home)
+        self.extra_roots = [Path(r) for r in extra_roots]
 
     async def run(self, cmd: str, timeout: int = 30) -> tuple[int, str]:
         proc = await asyncio.create_subprocess_exec(
@@ -66,27 +70,41 @@ class LocalMachine:
 
     async def snapshot(self) -> dict[str, FileState]:
         out = {}
-        for p in self.home.rglob("*"):
-            if p.is_file() and not p.is_symlink():
-                data = p.read_bytes()
-                out[p.relative_to(self.home).as_posix()] = FileState(
-                    hashlib.sha256(data).hexdigest(), p.stat().st_mtime, data)
+        for root, relative in [(self.home, True)] + [(r, False) for r in self.extra_roots]:
+            for p in root.rglob("*"):
+                key = p.relative_to(root).as_posix() if relative else p.as_posix()
+                try:
+                    if p.is_symlink():
+                        continue
+                    if p.is_dir():
+                        if not any(p.iterdir()):
+                            out[key + "/"] = FileState(hashlib.sha256(b"").hexdigest(), p.stat().st_mtime, b"")
+                    elif p.is_file():
+                        data = p.read_bytes()
+                        out[key] = FileState(hashlib.sha256(data).hexdigest(), p.stat().st_mtime, data)
+                except OSError:
+                    continue
         return out
 
     async def write_files(self, files: dict[str, bytes]) -> None:
         for path, data in files.items():
             p = self.home / path
+            if path.endswith("/"):
+                p.mkdir(parents=True, exist_ok=True)
+                continue
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
 
     async def apply(self, changes: list[Change]) -> list[Change]:
         skipped = []
         for c in changes:
-            exists = (self.home / c.path).is_file()
-            if exists == (c.kind == "created"):
+            p = self.home / c.path   # an absolute path stays absolute
+            is_dir = c.path.endswith("/")
+            exists = p.is_dir() if is_dir else p.is_file()
+            if exists == (c.kind == "created") or (is_dir and c.kind == "deleted" and any(p.iterdir())):
                 skipped.append(c)
             elif c.kind == "deleted":
-                (self.home / c.path).unlink()
+                p.rmdir() if is_dir else p.unlink()
             else:
                 await self.write_files({c.path: c.content})
         return skipped
