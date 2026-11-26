@@ -23,6 +23,24 @@ def response(text="{}", cost=None, reasoning=None, provider=None, reasoning_toke
     return NS(choices=[NS(message=message)], usage=usage, provider=provider, model="m-served")
 
 
+class Message(NS):
+    def model_dump(self, mode="python"):
+        return {k: v for k, v in vars(self).items()}
+
+
+def test_an_empty_reply_or_a_tool_call_keeps_what_the_server_sent():
+    call = {"id": "c1", "type": "function", "function": {"name": "exec", "arguments": '{"cmd": "ls"}'}}
+    empty = NS(choices=[NS(message=Message(content=None, tool_calls=[call]), finish_reason="tool_calls")],
+               usage=NS(prompt_tokens=1, completion_tokens=1), model="m")
+    plain = NS(choices=[NS(message=Message(content="```sh\nls\n```", tool_calls=None), finish_reason="stop")],
+               usage=NS(prompt_tokens=1, completion_tokens=1), model="m")
+    r = asyncio.run(model_with([empty]).chat([]))
+    q = asyncio.run(model_with([plain]).chat([]))
+    assert (r.text, r.finish_reason, r.raw_message) == ("", "tool_calls", {"content": None, "tool_calls": [call]})
+    assert (q.finish_reason, q.raw_message) == ("stop", None)
+    json.dumps(r.raw_message)
+
+
 def status_error(code, text):
     req = httpx.Request("POST", "http://x/v1/chat/completions")
     return openai.APIStatusError(text, response=httpx.Response(code, request=req), body=None)

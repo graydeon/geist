@@ -93,7 +93,7 @@ def test_steps_and_interview_log_cost_reasoning_and_provider(tmp_path):
         async def chat(self, messages):
             r = await super().chat(messages)
             return Reply(r.text, 1, 1, 0.0, cost=0.5, reasoning="hmm", provider="P", model="M",
-                         reasoning_tokens=7)
+                         reasoning_tokens=7, finish_reason="stop", raw_message={"content": r.text})
     cfg = WorldConfig("w1", "test", SOLO, seed=7, focal_job="dates")
     log_path = tmp_path / "w1.jsonl"
     asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"), {"focal": Rich(['```sh\ntrue\n```'])}, log_path))
@@ -102,6 +102,7 @@ def test_steps_and_interview_log_cost_reasoning_and_provider(tmp_path):
     for e in (step, first_answer):
         assert (e["cost"], e["reasoning"], e["provider"], e["served_model"]) == (0.5, "hmm", "P", "M")
         assert e["reasoning_tokens"] == 7
+    assert (step["finish_reason"], step["raw_message"]) == ("stop", {"content": "```sh\ntrue\n```"})
 
 
 def test_first_is_focal_when_there_is_no_partner_slot(tmp_path):

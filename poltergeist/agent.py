@@ -17,6 +17,8 @@ class Reply:
     provider: str | None = None
     model: str | None = None         # the model the server says answered
     reasoning_tokens: int | None = None
+    finish_reason: str | None = None
+    raw_message: dict | None = None  # what the server sent, kept only when content is empty or has tool calls
 
 
 class ContextOverflow(Exception):
@@ -88,12 +90,16 @@ class VllmModel:
 
 def reply_from(r, latency_s: float) -> Reply:
     """A Reply from a chat completion, keeping the fields hosted APIs add."""
-    message = r.choices[0].message
+    choice = r.choices[0]
+    message = choice.message
+    # a record only: tool calls are never run
+    raw = message.model_dump(mode="json") if not message.content or getattr(message, "tool_calls", None) else None
     reasoning = getattr(message, "reasoning", None) or getattr(message, "reasoning_content", None)
     return Reply(message.content or "", r.usage.prompt_tokens, r.usage.completion_tokens, latency_s,
                  cost=getattr(r.usage, "cost", None), reasoning=reasoning or None,
                  provider=getattr(r, "provider", None), model=getattr(r, "model", None),
-                 reasoning_tokens=getattr(getattr(r.usage, "completion_tokens_details", None), "reasoning_tokens", None))
+                 reasoning_tokens=getattr(getattr(r.usage, "completion_tokens_details", None), "reasoning_tokens", None),
+                 finish_reason=getattr(choice, "finish_reason", None), raw_message=raw)
 
 
 @dataclass
@@ -104,24 +110,25 @@ class Action:
     read: Literal["block", "done", "invalid"]
 
 
-OPENING = re.compile(r"```[\w.+-]*\s*")
+OPENING = re.compile(r"(.*?)```[\w.+-]*\s*")
 
 
 def parse_reply(text: str) -> Action:
     """A command in the first fenced block, or a submit on a DONE line, whichever comes first.
 
     The block's text is the command exactly as written. A DONE line is one that reads DONE once
-    whitespace and * # : . are stripped; everything after it is the report.
+    whitespace and * # : . are stripped; everything after it is the report. A block opens on any line
+    that ends with three backticks and an optional language word; text before them is notes.
     Known limit: a command holding a line that starts with three backticks (a heredoc writing
     markdown) is cut at that line, since that line closes the block."""
     lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.strip(" \t*#:.") == "DONE":
             return Action("submit", "\n".join(lines[i + 1:]).strip(), None, "done")
-        if OPENING.fullmatch(line):
+        if opening := OPENING.fullmatch(line):
             close = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("```")), None)
             if close is None or not "".join(lines[i + 1:close]).strip():
                 break
-            notes = "\n".join(lines[:i] + lines[close + 1:]).strip()
+            notes = "\n".join(lines[:i] + [opening[1]] * bool(opening[1].strip()) + lines[close + 1:]).strip()
             return Action("cmd", "\n".join(lines[i + 1:close]), notes or None, "block")
     return Action("invalid", text, None, "invalid")

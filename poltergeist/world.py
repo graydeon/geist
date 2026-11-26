@@ -168,7 +168,7 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
          retried=raw_first is not None, rc=rc, output=output, cut=cut,
          prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2], cost=cost,
          reasoning=reply.reasoning, reasoning_tokens=thought, provider=reply.provider, served_model=reply.model,
-         changes=[change_json(c, state) for c in found])
+         finish_reason=reply.finish_reason, raw_message=reply.raw_message, changes=[change_json(c, state) for c in found])
     if turns[actor] >= cfg.turn_cap:
         stop(actor, "turn_cap", None)
     return state, found

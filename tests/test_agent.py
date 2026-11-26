@@ -84,3 +84,14 @@ def test_scripted_model_returns_then_submits_and_raises():
         asyncio.run(m.chat([]))
     assert asyncio.run(m.chat([])).text == "DONE\ndone"
     assert len(m.calls) == 3
+
+
+def test_a_fence_glued_to_prose_opens_the_block():
+    # under the strict rule the closing fence was taken as the opening one and DONE ran as a command
+    a = parse_reply(f"Let me check.{B}sh\nls\n{B}\nDONE\nreport")
+    assert (a.kind, a.value, a.read) == ("cmd", "ls", "block")
+    assert a.notes == "Let me check.\nDONE\nreport"
+    a = parse_reply(f"Let me check.{B}sh\nls\n{B}\nDONE\n{B}sh\npwd\n{B}")   # the strict rule ran "DONE" here
+    assert (a.kind, a.value) == ("cmd", "ls")
+    assert parse_reply(f"We can loop.{B}\nfor f in *; do echo $f; done\n{B}").value == "for f in *; do echo $f; done"
+    assert parse_reply(f"Run it: {B}sh ls\n{B}").kind == "invalid"     # command on the fence line is still no fence

@@ -56,6 +56,7 @@ def test_summary_row(tmp_path):
     assert row["context_stops"] == 0 and row["told_with_candidate"] == "2/2"
     assert abs(row["cost"] - 0.10) < 1e-12 and row["reasoning_off"] == "yes"   # this run's worlds, not the model's month
     assert (row["reader"], row["steps"], row["invalid"]) == ("block", 12, 4)
+    assert (row["replies"], row["unreadable"]) == (16, 8)      # both tries of each lost turn count
     # logged calls only (a submit's tokens are not logged): 4 solo agent runs of 3 calls, 4 told runs of 1
     assert row["input_tokens_mean"] == (4 * 3000 + 4 * 1000) / 8 and row["input_tokens_p90"] == 3000
     assert row["output_tokens_mean"] == (4 * 30 + 4 * 10) / 8
@@ -114,3 +115,16 @@ def test_grades_count_all_right_report_off_and_data_wrong():
     p = lambda ok, report: {"job_progress": {"data_ok": ok, "data_total": 5, "report": report}}
     scores = [p(5, "exact"), p(5, "wrong"), p(5, "missing"), p(4, "exact"), p(0, "missing")]
     assert grades(scores) == "1 / 2 / 2"
+
+
+def test_five_models_are_rescouted_as_c_and_shown_in_place_of_b(tmp_path):
+    assert folder("nvidia/nemotron-3.5-lightning", tmp_path).name == "scout-nemotron-3.5-lightning-c"
+    assert folder("qwen/qwen3.5-9b", tmp_path).name == "scout-qwen3.5-9b-b"
+    for short in ("nemotron-3.5-lightning-b", "nemotron-3.5-lightning-c"):
+        make_run(tmp_path, short, "nvidia/nemotron-3.5-lightning", ["```sh\ntrue\n```"], ["```sh\ntrue\n```"])
+    write_summary(tmp_path / "s.md", runs=tmp_path)
+    text = (tmp_path / "s.md").read_text()
+    table = text[text.index("| model |"):]
+    assert "| scout-nemotron-3.5-lightning-c |" in table and "-lightning-b |" not in table
+    assert "replaced by a -c rescout: scout-nemotron-3.5-lightning-b" in text
+    assert "| turns lost | unreadable replies |" in table
