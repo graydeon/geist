@@ -173,11 +173,13 @@ class Viewer:
                 tiles.append(tile)
                 feed += w.notable(tile, w.first_read)
         started = (meta.get("invocations") or [{}])[0].get("start")
+        set_up = self.runs / run / "meta.json"     # events carry no times; meta is written before world one
         counts = {s: sum(t["state"] == s for t in tiles) for s in ("running", "done", "failed", "stale")}
         order = {"running": 0, "failed": 1, "stale": 2, "done": 3}
         payload = {"run": run, "model": meta.get("model"), "study": bool(meta.get("study")),
                    "spend": SpendLog(self.runs / "nous_usage.jsonl", CAP_USD).total_this_month(), "cap": CAP_USD,
-                   "started": datetime.fromisoformat(started).timestamp() if started else None,
+                   "started": datetime.fromisoformat(started).timestamp() if started else
+                   set_up.stat().st_mtime if set_up.exists() else None,
                    "last": max((t["last"] for t in tiles), default=None), "counts": counts,
                    "worlds": sorted(tiles, key=lambda t: (order[t["state"]], t["name"])),
                    "feed": sorted(feed, key=lambda f: -f["t"])[:300]}
@@ -241,6 +243,8 @@ def serve(runs: Path, port: int) -> ThreadingHTTPServer:
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             known = {r["run"] for r in viewer.runs_list()}
             try:
+                if url.path == "/favicon.ico":
+                    return self.send(204, b"", "image/x-icon")
                 if url.path == "/":
                     return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
                 if url.path == "/api/runs":

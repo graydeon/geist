@@ -79,3 +79,21 @@ def test_study_run_serves_only_health_from_every_endpoint(tmp_path):
         assert json.loads(bodies[1])["counts"]["done"] == 1
     finally:
         server.shutdown()
+
+
+def test_started_falls_back_to_when_the_run_folder_was_set_up(tmp_path):
+    make_run(tmp_path, "dev1", study=False)
+    meta = tmp_path / "dev1" / "meta.json"
+    import os
+    os.utime(meta, (1_700_000_000, 1_700_000_000))
+    assert Viewer(tmp_path).run("dev1")["started"] == 1_700_000_000
+
+
+def test_favicon_is_no_content_not_an_error(tmp_path):
+    server = serve(tmp_path, port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_address[1]}/favicon.ico") as r:
+            assert r.status == 204
+    finally:
+        server.shutdown()
