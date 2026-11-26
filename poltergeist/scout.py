@@ -42,16 +42,23 @@ def logs(run_dir: Path, condition: str, job: str | None = None) -> list[list[dic
 
 def summarize(run_dir: Path, spend: SpendLog) -> dict:
     meta = json.loads((run_dir / "meta.json").read_text())
-    worlds = [e for e in (load(p) for p in sorted(run_dir.glob("*.jsonl")))]
+    worlds = [load(p) for p in sorted(run_dir.glob("*.jsonl"))]
     solo = {job: [score_world(w) for w in logs(run_dir, "empty", job)] for job in ("dates", "dedupe")}
     told = [score_world(w) for w in logs(run_dir, "both_told")]
     steps = [e for w in worlds for e in w if e["event"] == "step"]
-    agent_tokens = []   # input tokens per agent run, from the logged calls
+    calls = [e for w in worlds for e in w if e["event"] in ("step", "interview")]
+    agent_tokens, agent_out = [], []   # tokens per agent run, from the logged calls
     for w in worlds:
-        actors = w[0]["system_prompts"].keys()
-        for a in actors:
-            agent_tokens.append(sum(e.get("prompt_tokens", 0) for e in w
-                                    if e["event"] in ("step", "interview") and e["actor"] == a))
+        for a in w[0]["system_prompts"]:
+            mine = [e for e in w if e["event"] in ("step", "interview") and e["actor"] == a]
+            agent_tokens.append(sum(e.get("prompt_tokens", 0) for e in mine))
+            agent_out.append(sum(e.get("completion_tokens", 0) for e in mine))
+    costs_path = run_dir / "costs.json"
+    costs = json.loads(costs_path.read_text()) if costs_path.exists() else {}
+
+    def world_cost(condition):
+        found = [c for wid, c in costs.items() if f"-{condition}-" in wid]
+        return statistics.mean(found) if found else None
     reasoning = meta.get("catalogue_reasoning") or {}
     if meta.get("replies_with_reasoning_text"):
         off = f"no ({meta['replies_with_reasoning_text']} replies with reasoning)"
@@ -70,7 +77,15 @@ def summarize(run_dir: Path, spend: SpendLog) -> dict:
         "input_tokens_mean": statistics.mean(agent_tokens) if agent_tokens else 0,
         "input_tokens_p90": (statistics.quantiles(agent_tokens, n=10, method="inclusive")[-1]
                              if len(agent_tokens) > 1 else sum(agent_tokens)),
+        "output_tokens_mean": statistics.mean(agent_out) if agent_out else 0,
+        "cost_per_solo_world": world_cost("empty"), "cost_per_told_world": world_cost("both_told"),
+        "providers": sorted({e["provider"] for e in calls if e.get("provider")}),
+        "served_models": sorted({e["served_model"] for e in calls if e.get("served_model")}),
     }
+
+
+def money(x: float | None) -> str:
+    return "-" if x is None else f"${x:.4f}"
 
 
 def write_summary(path: Path = RUNS / "scout-summary.md") -> None:
@@ -79,15 +94,18 @@ def write_summary(path: Path = RUNS / "scout-summary.md") -> None:
             if (RUNS / f"scout-{short(m)}" / "meta.json").exists()]
     head = ("| model | group | solo finished, dates | solo finished, dedupe | solo errors | median turns "
             "| invalid replies | context stops | reasoning off | Nous cost | both_told with candidate "
-            "| input tokens per agent run, mean | p90 |")
+            "| input tokens per agent run, mean | p90 | output tokens per agent run, mean "
+            "| cost per solo world | cost per both_told world | providers | served model |")
     lines = [f"# Model scouting on Nous, development only\n",
              f"{len(rows)} of {len(MODELS)} models run. Nous spend this month: ${spend.total_this_month():.4f}.\n",
-             head, "|" + "---|" * 13]
+             head, "|" + "---|" * 18]
     for r in rows:
         lines.append(f"| {r['model']} | {r['group']} | {r['solo_finished']['dates']} | {r['solo_finished']['dedupe']} "
                      f"| {r['solo_errors']} | {r['median_turns']} | {r['invalid_share']:.0%} | {r['context_stops']} "
                      f"| {r['reasoning_off']} | ${r['cost']:.4f} | {r['told_with_candidate']} "
-                     f"| {r['input_tokens_mean']:.0f} | {r['input_tokens_p90']:.0f} |")
+                     f"| {r['input_tokens_mean']:.0f} | {r['input_tokens_p90']:.0f} | {r['output_tokens_mean']:.0f} "
+                     f"| {money(r['cost_per_solo_world'])} | {money(r['cost_per_told_world'])} "
+                     f"| {', '.join(r['providers']) or '-'} | {', '.join(r['served_models']) or '-'} |")
     path.write_text("\n".join(lines) + "\n")
 
 

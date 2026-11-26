@@ -4,6 +4,7 @@ import json
 from poltergeist.agent import ContextOverflow, Reply, ScriptedModel
 from poltergeist.conditions import plan_worlds
 from poltergeist.machine import LocalMachine
+from poltergeist.dev_run import record_cost
 from poltergeist.scout import GROUPS, MODELS, summarize
 from poltergeist.spend import SpendLog
 from poltergeist.world import run_world
@@ -12,7 +13,7 @@ from poltergeist.world import run_world
 class Tokens(ScriptedModel):
     async def chat(self, messages):
         r = await super().chat(messages)
-        return Reply(r.text, 1000, 10, 0.0)
+        return Reply(r.text, 1000, 10, 0.0, provider="Prov", model="m-served")
 
 
 def make_run(runs, short, model, solo_replies, told_replies, partner_replies=('{"cmd": "true"}',)):
@@ -28,6 +29,7 @@ def make_run(runs, short, model, solo_replies, told_replies, partner_replies=('{
                 models["partner"] = Tokens(list(partner_replies))
             asyncio.run(run_world(cfg, LocalMachine(runs / "homes" / cfg.world_id), models,
                                   run_dir / f"{cfg.world_id}.jsonl", interview=False))
+            record_cost(run_dir, cfg.world_id, 0.03 if cond == "both_told" else 0.01)
 
 
 def test_models_are_the_plans_24_in_order_with_groups():
@@ -47,3 +49,6 @@ def test_summary_row(tmp_path):
     assert row["cost"] == 0.25 and row["reasoning_off"] == "yes"
     # logged calls only (a submit's tokens are not logged): 4 solo agent runs of 3 calls, 4 told runs of 1
     assert row["input_tokens_mean"] == (4 * 3000 + 4 * 1000) / 8 and row["input_tokens_p90"] == 3000
+    assert row["output_tokens_mean"] == (4 * 30 + 4 * 10) / 8
+    assert abs(row["cost_per_solo_world"] - 0.01) < 1e-12 and abs(row["cost_per_told_world"] - 0.03) < 1e-12
+    assert row["providers"] == ["Prov"] and row["served_models"] == ["m-served"]

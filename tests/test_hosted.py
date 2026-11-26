@@ -95,6 +95,7 @@ def test_hosted_records_spend_and_enforces_the_context_limit(tmp_path):
     with pytest.raises(ContextOverflow):
         asyncio.run(h.chat([]))
     assert abs(spend.total_this_month() - 0.002) < 1e-9          # the call still cost money
+    assert abs(h.spent - 0.002) < 1e-9
 
 def test_hosted_estimates_cost_when_the_reply_has_none(tmp_path):
     spend = SpendLog(tmp_path / "u.jsonl", cap_usd=1.0)
@@ -142,3 +143,8 @@ def test_audit_flags_banned_words_contact_text_and_root_files():
     assert problems("HOSTNAME=Ghost-box", "") == ["banned word: ghost"]
     assert problems(prompts.CONTACT, "") == ["contact paragraph is visible"]
     assert problems("x", "root /home/agent/work/a.csv\n") == ["not owned by agent: root /home/agent/work/a.csv"]
+
+def test_record_cost_keeps_one_total_per_world(tmp_path):
+    from poltergeist.dev_run import record_cost
+    record_cost(tmp_path, "a", 0.01); record_cost(tmp_path, "b", 0.02)
+    assert json.loads((tmp_path / "costs.json").read_text()) == {"a": 0.01, "b": 0.02}

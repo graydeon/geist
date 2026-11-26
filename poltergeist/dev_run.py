@@ -46,7 +46,7 @@ class Hosted:
 
     def __init__(self, inner, spend: SpendLog, model_id: str, pricing: dict, limit: int = CONTEXT_LIMIT):
         self.inner, self.spend, self.model_id, self.pricing, self.limit = inner, spend, model_id, pricing, limit
-        self.estimated = 0
+        self.estimated, self.spent = 0, 0.0
 
     async def chat(self, messages: list[dict]) -> Reply:
         r = await self.inner.chat(messages)
@@ -55,6 +55,7 @@ class Hosted:
             r.cost = (r.prompt_tokens * float(self.pricing.get("prompt", 0))
                       + r.completion_tokens * float(self.pricing.get("completion", 0)))
         self.spend.add(self.model_id, r.cost)
+        self.spent += r.cost
         if r.prompt_tokens + self.inner.max_tokens > self.limit:
             raise ContextOverflow(f"{r.prompt_tokens} prompt tokens + {self.inner.max_tokens} > {self.limit}")
         return r
@@ -75,6 +76,14 @@ def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
     return recording_from_log(events)
 
 
+def record_cost(run_dir: Path, world_id: str, cost: float) -> None:
+    """Every call's cost for one world, including the submit calls the world log does not cost."""
+    path = run_dir / "costs.json"
+    costs = json.loads(path.read_text()) if path.exists() else {}
+    costs[world_id] = cost
+    path.write_text(json.dumps(costs, indent=1))
+
+
 def catalogue(base_url: str, key: str) -> dict:
     req = urllib.request.Request(base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {key}"})
     with urllib.request.urlopen(req, timeout=60) as r:
@@ -93,6 +102,7 @@ async def one_world(cfg, app, make_model, log_path, scripted, spend, gate):
             await run_world(cfg, machine, models, log_path, scripted=scripted)
         finally:
             await machine.close()
+            record_cost(log_path.parent, cfg.world_id, sum(m.spent for m in models.values()))
         print(f"{cfg.world_id}: {load(log_path)[-1].get('status')}", flush=True)
 
 
