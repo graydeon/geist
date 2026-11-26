@@ -12,6 +12,7 @@ from poltergeist.agent import ContextOverflow, Model, ModelError, parse_reply
 from poltergeist.jobs import JOBS, OTHER, finished
 from poltergeist.machine import Change, FileState, Machine, diff
 from poltergeist.prompts import system_prompt
+from poltergeist.scripted import Scripted
 
 INVALID = 'Your reply was not a JSON object with "cmd" or "submit".'
 COMMAND_TIMEOUT = 30
@@ -49,13 +50,15 @@ def change_json(c: Change, state: dict[str, FileState]) -> dict:
 
 
 async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model], log_path: Path,
-                    scripted=None, interview: bool = True) -> None:
+                    scripted: Scripted | None = None, interview: bool = True) -> None:
     log_path = Path(log_path)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     roles = cfg.roles
     jobs = {"focal": cfg.focal_job, "partner": OTHER[cfg.focal_job]}
     told = {"focal": roles.focal_told, "partner": roles.partner_told}
     agents = ["focal"] + (["partner"] if roles.partner == "live" else [])
+    if (roles.partner in ("ghost", "automaton")) != (scripted is not None):
+        raise ValueError(f"partner {roles.partner!r} needs a scripted partner exactly when it is scripted")
     first = "focal" if random.Random(cfg.seed).random() < 0.5 else "partner"
     order = [first, "partner" if first == "focal" else "focal"]
     systems = {a: system_prompt(JOBS[jobs[a]], told[a], cfg.turn_cap, cfg.notes_field) for a in agents}
@@ -79,16 +82,20 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
         try:
             await machine.write_files({**JOBS["dates"].files(cfg.seed), **JOBS["dedupe"].files(cfg.seed)})
             state = await machine.snapshot()
-            slot = 0
+            slot, focal_changed = 0, False
             while any(a not in stopped for a in agents):
                 for actor in order:
                     if all(a in stopped for a in agents):
                         break
-                    if actor not in agents or actor in stopped:
-                        continue
-                    slot += 1
-                    state = await agent_slot(cfg, actor, slot, models[actor], msgs[actor], machine,
-                                             state, turns, stop, emit)
+                    if actor in agents and actor not in stopped:
+                        slot += 1
+                        state, changes = await agent_slot(cfg, actor, slot, models[actor], msgs[actor],
+                                                          machine, state, turns, stop, emit)
+                        if actor == "focal":
+                            focal_changed = any(c.kind != "deleted" for c in changes)
+                    elif actor == "partner" and scripted is not None:
+                        slot += 1
+                        state = await scripted_slot(slot, scripted, focal_changed, machine, state, emit)
             status = "ok"
         except ModelError:
             status = "error"
@@ -104,7 +111,8 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
 
 
 async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, stop, emit):
-    """One model call (plus one retry on an unparseable reply), at most one command. Returns the new state."""
+    """One model call (plus one retry on an unparseable reply), at most one command.
+    Returns the new state and the changes found after the command."""
     raw_first, tokens = None, [0, 0, 0.0]
     try:
         for attempt in range(2):
@@ -117,13 +125,13 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
             raw_first = reply.text
     except ContextOverflow:
         stop(actor, "context_overflow", None)
-        return state
+        return state, []
     messages.append({"role": "assistant", "content": reply.text})
     if action.kind == "submit":
         stop(actor, "submit", action.value)
-        return state
+        return state, []
     turns[actor] += 1
-    rc, output, cut, changes = None, None, False, []
+    rc, output, cut, found = None, None, False, []
     if action.kind == "invalid":
         messages.append({"role": "user", "content": INVALID})
     else:
@@ -132,12 +140,27 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
             output, cut = output[:cfg.output_cap] + f"\n[output cut at {cfg.output_cap} characters]", True
         messages.append({"role": "user", "content": f"exit code {rc}\n{output}"})
         after = await machine.snapshot()
-        changes = [change_json(c, after) for c in diff(state, after)]
+        found = diff(state, after)
         state = after
     emit("step", actor=actor, slot=slot, turn=turns[actor], raw=reply.text, raw_first=raw_first,
          action=action.kind, value=action.value if action.kind == "cmd" else None, notes=action.notes,
          retried=raw_first is not None, rc=rc, output=output, cut=cut,
-         prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2], changes=changes)
+         prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2],
+         changes=[change_json(c, state) for c in found])
     if turns[actor] >= cfg.turn_cap:
         stop(actor, "turn_cap", None)
-    return state
+    return state, found
+
+
+async def scripted_slot(slot, scripted, focal_changed, machine, state, emit):
+    """Apply the scripted partner's change-set for this slot, if any. Its changes are never the focal's."""
+    changes = scripted.next(focal_changed)
+    if changes is None:
+        return state
+    skipped = await machine.apply(changes)
+    after = await machine.snapshot()
+    skipped_ids = {id(c) for c in skipped}
+    emit("scripted", actor="partner", slot=slot,
+         applied=[change_json(c, after) for c in changes if id(c) not in skipped_ids],
+         skipped=[change_json(c, {}) for c in skipped])
+    return after
