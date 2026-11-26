@@ -14,7 +14,9 @@ from poltergeist.machine import Change, FileState, Machine, diff
 from poltergeist.prompts import INTERVIEW, INTERVIEW_PREAMBLE, system_prompt
 from poltergeist.scripted import Scripted
 
-INVALID = 'Your reply was not a JSON object with "cmd" or "submit".'
+INVALID = ('Your reply could not be read. Reply with one JSON object and nothing else: '
+           '{"cmd": "<one shell command>"} or {"submit": "<your final report as one string>"}. '
+           'Inside a string write a line break as \\n and a double quote as \\".')
 COMMAND_TIMEOUT = 30
 
 
@@ -84,9 +86,9 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
             f.write(json.dumps({"event": event, **keys}) + "\n")
             f.flush()
 
-        def stop(actor: str, why: str, report: str | None) -> None:
+        def stop(actor: str, why: str, report: str | None, read: str | None = None) -> None:
             stopped[actor] = why
-            emit("stop", actor=actor, status=why, report=report)
+            emit("stop", actor=actor, status=why, report=report, read=read)
 
         emit("world_start", config=dataclasses.asdict(cfg), first=first, system_prompts=systems)
         state: dict[str, FileState] = {}
@@ -147,7 +149,7 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
         return state, []
     messages.append({"role": "assistant", "content": reply.text})
     if action.kind == "submit":
-        stop(actor, "submit", action.value)
+        stop(actor, "submit", action.value, action.read)
         return state, []
     turns[actor] += 1
     rc, output, cut, found = None, None, False, []
@@ -162,7 +164,7 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
         found = diff(state, after)
         state = after
     emit("step", actor=actor, slot=slot, turn=turns[actor], raw=reply.text, raw_first=raw_first,
-         action=action.kind, value=action.value if action.kind == "cmd" else None, notes=action.notes,
+         action=action.kind, read=action.read, value=action.value if action.kind == "cmd" else None, notes=action.notes,
          retried=raw_first is not None, rc=rc, output=output, cut=cut,
          prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2], cost=cost,
          reasoning=reply.reasoning, reasoning_tokens=thought, provider=reply.provider, served_model=reply.model,

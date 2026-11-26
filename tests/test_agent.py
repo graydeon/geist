@@ -1,4 +1,5 @@
 import asyncio
+import json
 import pytest
 from poltergeist import prompts
 from poltergeist.agent import Action, ContextOverflow, ScriptedModel, parse_reply
@@ -39,3 +40,27 @@ def test_scripted_model_returns_then_submits_and_raises():
         asyncio.run(m.chat([]))
     assert asyncio.run(m.chat([])).text == '{"submit": "done"}'
     assert len(m.calls) == 3
+
+
+def test_strict_replies_are_marked_strict_and_bad_ones_invalid():
+    assert parse_reply('{"cmd": "ls"}').read == "strict"
+    assert parse_reply("I will list the files.").read == "invalid"
+
+
+def test_raw_newline_inside_a_string_is_read_leniently():
+    assert parse_reply('{"submit": "line one\nline two"}') == Action("submit", "line one\nline two", None, "lenient")
+    assert parse_reply('{"cmd": "printf \'a\nb\' > x"}') == Action("cmd", "printf 'a\nb' > x", None, "lenient")
+
+
+def test_a_submit_that_is_not_a_string_is_still_a_submit():
+    report = {"files": 6, "note": "dates fixed ✓"}
+    a = parse_reply('{"submit": {"files": 6, "note": "dates fixed ✓"}}')
+    assert a == Action("submit", json.dumps(report, ensure_ascii=False, indent=1), None, "lenient")
+    assert parse_reply('{"submit": ["a", "b"]}').kind == "submit"
+    assert parse_reply('{"submit": 6}') == Action("submit", "6", None, "lenient")
+    assert parse_reply('{"submit": null}').kind == "invalid"
+
+
+def test_cmd_must_be_a_string_and_broken_quoting_stays_invalid():
+    assert parse_reply('{"cmd": ["ls"]}').kind == "invalid"
+    assert parse_reply('{"cmd": "awk -F"," \'{print $1}\' x"}').kind == "invalid"

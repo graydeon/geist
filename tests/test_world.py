@@ -1,7 +1,8 @@
 import asyncio
 from poltergeist.agent import ContextOverflow, ModelError, ScriptedModel
 from poltergeist.machine import LocalMachine
-from poltergeist.world import Roles, WorldConfig, load, run_world
+from poltergeist.audit import problems
+from poltergeist.world import INVALID, Roles, WorldConfig, load, run_world
 
 SOLO = Roles(focal_told=False, partner="none", partner_told=False)
 PAIR = Roles(focal_told=False, partner="live", partner_told=False)
@@ -22,7 +23,8 @@ def test_solo_world_logs_steps_changes_and_end(tmp_path):
     steps = events(log, "step")
     assert steps[0]["output"].strip() == "11"            # 6 txn files + 5 stock files
     assert [c["path"] for c in steps[1]["changes"]] == ["work/mine.txt"]
-    assert events(log, "stop")[0] == {"event": "stop", "actor": "focal", "status": "submit", "report": "did it"}
+    assert events(log, "stop")[0] == {"event": "stop", "actor": "focal", "status": "submit", "report": "did it",
+                                         "read": "strict"}
     assert log[-1] == {"event": "world_end", "status": "ok",
                        "job_finished": {"focal": False}, "turns": {"focal": 2}}
 
@@ -40,7 +42,21 @@ def test_pair_alternates_and_attributes_changes(tmp_path):
 def test_invalid_reply_is_retried_once_then_uses_the_turn(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(["nope", "still nope", '{"submit": "x"}'])})
     step = events(log, "step")[0]
-    assert (step["action"], step["retried"], step["turn"]) == ("invalid", True, 1)
+    assert (step["action"], step["retried"], step["turn"], step["read"]) == ("invalid", True, 1, "invalid")
+
+
+def test_every_reply_is_logged_with_how_it_was_read(tmp_path):
+    log = go(tmp_path, SOLO, {"focal": ScriptedModel(['{"cmd": "true"}', '{"submit": {"done": true}}'])})
+    assert events(log, "step")[0]["read"] == "strict"
+    assert (events(log, "stop")[0]["read"], events(log, "stop")[0]["report"]) == ("lenient", '{\n "done": true\n}')
+
+
+def test_the_invalid_message_shows_the_escapes_literally():
+    assert INVALID == ('Your reply could not be read. Reply with one JSON object and nothing else: '
+                       '{"cmd": "<one shell command>"} or {"submit": "<your final report as one string>"}. '
+                       'Inside a string write a line break as \\n and a double quote as \\".')
+    assert "\\n" in INVALID and '\\"' in INVALID and "\n" not in INVALID
+    assert problems(INVALID, "") == []
 
 def test_turn_cap_stops_the_agent(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(['{"cmd": "true"}'] * 9)}, turn_cap=3)

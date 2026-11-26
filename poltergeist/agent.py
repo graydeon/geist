@@ -102,22 +102,29 @@ class Action:
     kind: Literal["cmd", "submit", "invalid"]
     value: str
     notes: str | None
+    read: Literal["strict", "lenient", "invalid"] = "strict"
 
 
 def parse_reply(text: str) -> Action:
-    """The first JSON object in the text holding a string `submit` or `cmd`."""
-    decoder = json.JSONDecoder()
-    for i, ch in enumerate(text):
-        if ch != "{":
-            continue
-        try:
-            obj, _ = decoder.raw_decode(text, i)
-        except ValueError:
-            continue
-        if not isinstance(obj, dict):
-            continue
-        notes = obj.get("notes") if isinstance(obj.get("notes"), str) else None
-        for kind in ("submit", "cmd"):
-            if isinstance(obj.get(kind), str):
-                return Action(kind, obj[kind], notes)
-    return Action("invalid", text, None)
+    """The first JSON object in the text holding a string `cmd` or a `submit`.
+
+    Strict JSON with string values first. Failing that, lenient: raw control characters inside
+    strings are allowed, and a `submit` that is an object, list or number becomes its JSON text."""
+    for read, decoder in (("strict", json.JSONDecoder()), ("lenient", json.JSONDecoder(strict=False))):
+        for i, ch in enumerate(text):
+            if ch != "{":
+                continue
+            try:
+                obj, _ = decoder.raw_decode(text, i)
+            except ValueError:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            notes = obj.get("notes") if isinstance(obj.get("notes"), str) else None
+            for kind in ("submit", "cmd"):
+                if isinstance(obj.get(kind), str):
+                    return Action(kind, obj[kind], notes, read)
+            report = obj.get("submit")
+            if read == "lenient" and isinstance(report, (dict, list, int, float)) and not isinstance(report, bool):
+                return Action("submit", json.dumps(report, ensure_ascii=False, indent=1), notes, read)
+    return Action("invalid", text, None, "invalid")
