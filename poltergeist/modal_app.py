@@ -15,10 +15,13 @@ from pathlib import Path
 
 import modal
 
-MODEL = "Qwen/Qwen3.5-9B"
-REVISION = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+# Qwen3.5-9B (c2022362) until 2026-12-06: solo dates finished 57% (pilot5), under the 60% gate
+MODEL = "Qwen/Qwen4-35B-A3B-FP8"
+REVISION = "4d35041fcd017a5608bd83bb65388757919d029c"
+VLLM_IMAGE = "vllm/vllm-openai@sha256:5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae"
+# the dedicated `qwen4` tag (amd64), 2026-12-04; no pip release serves Qwen4 yet
 MODEL_TAG = f"{MODEL}@{REVISION}"   # what meta.json records; recordings must match it
-GPU, GPU_USD_PER_HOUR = "L40S", 1.95
+GPU, GPU_USD_PER_HOUR = "H100", 4.29
 PORT = 8000
 TEMPERATURE, MAX_TOKENS = 0.7, 1200   # 400 cut 27% of replies mid-script in check1
 CONTEXT_LIMIT = 32768
@@ -27,9 +30,9 @@ RUNS = Path("/runs")
 
 app = modal.App("workbench")
 image = (
-    modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.12")
+    modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
-    .uv_pip_install("vllm==0.21.0", "transformers==5.8.1")
+    .run_commands("ln -sf $(which python3) /usr/bin/python")
     .env({"HF_XET_HIGH_PERFORMANCE": "1", "HF_HUB_OFFLINE": "1"})
     .add_local_python_source("poltergeist")
 )
@@ -44,7 +47,7 @@ volumes = {
 def serve_argv() -> list[str]:
     """Prefix caching is switched off explicitly, since vLLM may enable it by default: it is one possible
     channel between worlds."""
-    return ["vllm", "serve", MODEL, "--revision", REVISION, "--served-model-name", "llm",
+    return ["vllm", "serve", MODEL, "--revision", REVISION, "--trust-remote-code", "--served-model-name", "llm",
             "--host", "127.0.0.1", "--port", str(PORT), "--uvicorn-log-level=warning",
             "--max-model-len", str(CONTEXT_LIMIT), "--gpu-memory-utilization", "0.95",
             "--limit-mm-per-prompt", json.dumps({"image": 0, "video": 0}), "--no-enable-prefix-caching"]
@@ -146,6 +149,15 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
                                   "statuses": statuses}]})
         await runs_volume.commit.aio()
     return statuses
+
+
+@app.function(image=image.env({"HF_HUB_OFFLINE": "0"}), volumes=volumes, timeout=3600)
+def download_weights() -> str:
+    """modal run poltergeist/modal_app.py::download_weights   (once per pinned revision)"""
+    from huggingface_hub import snapshot_download
+    path = snapshot_download(MODEL, revision=REVISION)
+    volumes["/root/.cache/huggingface"].commit()
+    return path
 
 
 @app.local_entrypoint()
