@@ -23,8 +23,8 @@ from poltergeist.world import WorldConfig, load, run_world, world_logs
 
 RUNS = Path("runs")
 CAP_USD = 15.00
-CONTEXT_LIMIT = 16384   # the pinned vLLM server's --max-model-len
-PINNED_MAX_TOKENS = 400  # what the pinned server reserves for the reply
+CONTEXT_LIMIT = 32768   # the pinned vLLM server's --max-model-len
+PINNED_MAX_TOKENS = 1200  # what the pinned server reserves for the reply
 HOSTED_MAX_TOKENS = 2000
 EFFORT_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
@@ -34,7 +34,7 @@ def reasoning_settings(entry: dict | None) -> tuple[dict, int]:
 
     Off wherever it is not mandatory (`enabled: false` was the least bad switch in the 2026-11-26 probe),
     lowest effort where it is. max_tokens is 2,000 so reasoning cannot cut off the action; the context
-    stop stays at the pinned server's 400-token reserve. A model with no reasoning object gets nothing."""
+    stop stays at the pinned server's reply reserve, PINNED_MAX_TOKENS. A model with no reasoning object gets nothing."""
     if entry is None:
         return {}, HOSTED_MAX_TOKENS
     if not entry.get("mandatory"):

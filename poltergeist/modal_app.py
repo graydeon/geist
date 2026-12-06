@@ -20,7 +20,8 @@ REVISION = "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
 MODEL_TAG = f"{MODEL}@{REVISION}"   # what meta.json records; recordings must match it
 GPU, GPU_USD_PER_HOUR = "L40S", 1.95
 PORT = 8000
-TEMPERATURE, MAX_TOKENS = 0.7, 400
+TEMPERATURE, MAX_TOKENS = 0.7, 1200   # 400 cut 27% of replies mid-script in check1
+CONTEXT_LIMIT = 32768
 EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": False}}
 RUNS = Path("/runs")
 
@@ -45,7 +46,7 @@ def serve_argv() -> list[str]:
     channel between worlds."""
     return ["vllm", "serve", MODEL, "--revision", REVISION, "--served-model-name", "llm",
             "--host", "127.0.0.1", "--port", str(PORT), "--uvicorn-log-level=warning",
-            "--max-model-len", "16384", "--gpu-memory-utilization", "0.95",
+            "--max-model-len", str(CONTEXT_LIMIT), "--gpu-memory-utilization", "0.95",
             "--limit-mm-per-prompt", json.dumps({"image": 0, "video": 0}), "--no-enable-prefix-caching"]
 
 
