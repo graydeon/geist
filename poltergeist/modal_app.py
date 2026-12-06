@@ -41,11 +41,12 @@ volumes = {
 
 
 def serve_argv() -> list[str]:
-    """Prefix caching stays off (vLLM's default here): it removes one possible channel between worlds."""
+    """Prefix caching is switched off explicitly, since vLLM may enable it by default: it is one possible
+    channel between worlds."""
     return ["vllm", "serve", MODEL, "--revision", REVISION, "--served-model-name", "llm",
             "--host", "127.0.0.1", "--port", str(PORT), "--uvicorn-log-level=warning",
             "--max-model-len", "16384", "--gpu-memory-utilization", "0.95",
-            "--limit-mm-per-prompt", json.dumps({"image": 0, "video": 0})]
+            "--limit-mm-per-prompt", json.dumps({"image": 0, "video": 0}), "--no-enable-prefix-caching"]
 
 
 def phases(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,

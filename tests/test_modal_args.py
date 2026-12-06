@@ -4,7 +4,7 @@ from poltergeist.modal_app import phases, serve_argv
 def test_serve_argv_pins_the_model_and_never_enables_prefix_caching():
     argv = serve_argv()
     assert "c202236235762e1c871ad0ccb60c8ee5ba337b9a" in argv and "16384" in argv
-    assert "--enable-prefix-caching" not in argv
+    assert "--enable-prefix-caching" not in argv and "--no-enable-prefix-caching" in argv
 
 
 def test_recorded_worlds_wait_for_the_worlds_that_record_them():
