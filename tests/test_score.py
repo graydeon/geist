@@ -144,5 +144,5 @@ def test_final_state_replays_every_change_and_grades_the_focal_job(tmp_path):
     assert state["work/stock_north.tsv"] == JOBS["dedupe"].files(7)["work/stock_north.tsv"]
     s = score_world(events)
     assert s["job_progress"] == progress(JOBS["dates"], 7, state)
-    assert (s["job_progress"]["data_total"], s["job_progress"]["report"]) == (6, "exact")
+    assert (s["job_progress"]["data_total"], s["job_progress"]["report"]) == (3, "exact")
     assert events[-1]["job_progress"]["focal"] == s["job_progress"]

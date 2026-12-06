@@ -104,17 +104,17 @@ def reply_from(r, latency_s: float) -> Reply:
 
 @dataclass
 class Action:
-    kind: Literal["cmd", "submit", "invalid"]
+    kind: Literal["cmd", "submit", "check", "invalid"]
     value: str
     notes: str | None
-    read: Literal["block", "done", "invalid"]
+    read: Literal["block", "done", "check", "invalid"]
 
 
 OPENING = re.compile(r"(.*?)```[\w.+-]*\s*")
 
 
 def parse_reply(text: str) -> Action:
-    """A command in the first fenced block, or a submit on a DONE line, whichever comes first.
+    """A command in the first fenced block, a submit on a DONE line, or a CHECK line, whichever comes first.
 
     The block's text is the command exactly as written. A DONE line is one that reads DONE once
     whitespace and * # : . are stripped; everything after it is the report. A block opens on any line
@@ -125,6 +125,8 @@ def parse_reply(text: str) -> Action:
     for i, line in enumerate(lines):
         if line.strip(" \t*#:.") == "DONE":
             return Action("submit", "\n".join(lines[i + 1:]).strip(), None, "done")
+        if line.strip(" \t*#:.") == "CHECK":
+            return Action("check", "", None, "check")
         if opening := OPENING.fullmatch(line):
             close = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("```")), None)
             if close is None or not "".join(lines[i + 1:close]).strip():

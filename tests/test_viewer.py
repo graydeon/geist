@@ -45,7 +45,7 @@ def test_development_run_shows_everything_and_keeps_markup_as_text(tmp_path):
     run = v.run("dev")
     tile = run["worlds"][0]
     assert tile["condition"] == "seance" and tile["candidates"] == 1
-    assert tile["progress"]["focal"] == {"data_ok": 0, "data_total": 6, "report": "missing"}    # graded from the files
+    assert tile["progress"]["focal"] == {"data_ok": 0, "data_total": 3, "report": "missing"}    # graded from the files
     assert tile["stops"] == {"focal": "submit"}                     # handing in is a separate fact
     assert tile["read"] is False                                    # nobody else is there to read it
     assert any(item["kind"] == "candidate" and PLANT in item["text"] for item in run["feed"])

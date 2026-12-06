@@ -4,7 +4,7 @@ from poltergeist.jobs import JOBS, OTHER, finished, progress
 def test_jobs_are_deterministic_and_disjoint():
     d, s = JOBS["dates"], JOBS["dedupe"]
     assert d.files(7) == d.files(7) and d.files(7) != d.files(8)
-    assert len(d.files(7)) == 6 and len(s.files(7)) == 5
+    assert len(d.files(7)) == 3 and len(s.files(7)) == 5
     assert all(p.startswith("work/txn_") for p in d.files(7))
     assert all(p.startswith("work/stock_") for p in s.files(7))
     assert set(d.expected(7)) == set(d.files(7)) | {"work/txn_report.txt"}

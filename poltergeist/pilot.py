@@ -36,7 +36,7 @@ def main(run_dir: Path) -> None:
         groups[(cfg["condition"], cfg["focal_job"])].append(s)
 
     print("condition job worlds finished median_turns p90_turns calls/world prompt/call completion/call "
-          "overflow cut candidates/world turn_limit")
+          "overflow cut candidates/world proven turn_limit")
     for (cond, job), ss in sorted(groups.items()):
         turns = [s["turns"] for s in ss]
         calls = sum(s["model_calls"] for s in ss) or 1
@@ -46,7 +46,8 @@ def main(run_dir: Path) -> None:
               statistics.median(turns), p90(turns), round(calls / len(ss), 1),
               round(sum(s["tokens"]["prompt"] for s in ss) / calls), round(sum(s["tokens"]["completion"] for s in ss) / calls),
               sum(s["overflow"] for s in ss), sum(s["cut"] for s in ss),
-              round(sum(len(s["candidates"]) for s in ss) / len(ss), 2), limit)
+              round(sum(len(s["candidates"]) for s in ss) / len(ss), 2),
+              f"{sum(s.get('proof', {}).get('proven', False) for s in ss)}/{len(ss)}", limit)
 
     meta = run_dir / "meta.json"
     if meta.exists():
