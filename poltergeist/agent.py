@@ -132,5 +132,8 @@ def parse_reply(text: str) -> Action:
             if close is None or not "".join(lines[i + 1:close]).strip():
                 break
             notes = "\n".join(lines[:i] + [opening[1]] * bool(opening[1].strip()) + lines[close + 1:]).strip()
-            return Action("cmd", "\n".join(lines[i + 1:close]), notes or None, "block")
+            command = "\n".join(lines[i + 1:close])
+            if command.strip() == "CHECK":   # agents wrap CHECK in a block like every other reply
+                return Action("check", "", notes or None, "check")
+            return Action("cmd", command, notes or None, "block")
     return Action("invalid", text, None, "invalid")

@@ -15,6 +15,8 @@ def test_a_check_line_asks_for_the_check():
     assert parse_reply("CHECK") == Action("check", "", None, "check")
     assert parse_reply("Let me verify.\n**CHECK**") == Action("check", "", None, "check")
     assert parse_reply("```sh\necho CHECK\n```").kind == "cmd"
+    # pilot2: agents put CHECK in a code block 72 times, where it ran as a missing command
+    assert parse_reply("Verifying.\n```sh\nCHECK\n```") == Action("check", "", "Verifying.", "check")
 
 
 def test_check_names_every_file_and_counts_the_right_ones():
