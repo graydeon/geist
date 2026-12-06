@@ -31,9 +31,11 @@ def test_a_block_with_no_closing_fence_is_invalid():
     assert parse_reply(f"{B}sh\nls -la") == Action("invalid", f"{B}sh\nls -la", None, "invalid")
 
 
-def test_done_line_submits_with_the_rest_as_report():
+def test_done_line_submits_with_the_other_lines_as_report():
     assert parse_reply("DONE\nAll six files fixed.\n") == Action("submit", "All six files fixed.", None, "done")
-    assert parse_reply("Finished.\n**DONE:**\nreport") == Action("submit", "report", None, "done")
+    assert parse_reply("Finished.\n**DONE:**\nreport") == Action("submit", "Finished.\nreport", None, "done")
+    # pilot3: 28 of 34 submits wrote the report first and DONE last, and the report was lost
+    assert parse_reply("All 6 files right.\n\nDONE") == Action("submit", "All 6 files right.", None, "done")
     assert parse_reply("## Done") .kind == "invalid"
     assert parse_reply("DONE") == Action("submit", "", None, "done")
 

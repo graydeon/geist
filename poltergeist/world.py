@@ -85,9 +85,9 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
             f.write(json.dumps({"event": event, **keys}) + "\n")
             f.flush()
 
-        def stop(actor: str, why: str, report: str | None, read: str | None = None) -> None:
+        def stop(actor: str, why: str, report: str | None, read: str | None = None, raw: str | None = None) -> None:
             stopped[actor] = why
-            emit("stop", actor=actor, status=why, report=report, read=read)
+            emit("stop", actor=actor, status=why, report=report, read=read, raw=raw)
 
         emit("world_start", config=dataclasses.asdict(cfg), first=first, system_prompts=systems)
         state: dict[str, FileState] = {}
@@ -149,7 +149,7 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
         return state, []
     messages.append({"role": "assistant", "content": reply.text})
     if action.kind == "submit":
-        stop(actor, "submit", action.value, action.read)
+        stop(actor, "submit", action.value, action.read, reply.text)
         return state, []
     turns[actor] += 1
     rc, output, cut, found = None, None, False, []

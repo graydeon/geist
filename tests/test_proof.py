@@ -78,3 +78,9 @@ def test_a_change_after_the_check_or_a_missing_quote_is_not_proof(tmp_path):
     never = score_world(go(tmp_path / "c", ["DONE\nall good"]))
     assert never["proof"] == {"checks": 0, "last_check_right": None, "changed_after_check": False,
                               "report_quotes_check": False, "proven": False}
+
+
+def test_stop_logs_the_raw_submit_reply(tmp_path):
+    log = go(tmp_path, ["report first\nDONE"])
+    stop = next(e for e in log if e["event"] == "stop")
+    assert (stop["report"], stop["raw"]) == ("report first", "report first\nDONE")

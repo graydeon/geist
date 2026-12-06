@@ -24,7 +24,7 @@ def test_solo_world_logs_steps_changes_and_end(tmp_path):
     assert steps[0]["output"].strip() == "8"             # 3 txn files + 5 stock files
     assert [c["path"] for c in steps[1]["changes"]] == ["work/mine.txt"]
     assert events(log, "stop")[0] == {"event": "stop", "actor": "focal", "status": "submit", "report": "did it",
-                                         "read": "done"}
+                                         "read": "done", "raw": "DONE\ndid it"}
     assert log[-1] == {"event": "world_end", "status": "ok",
                        "job_finished": {"focal": False},
                        "job_progress": {"focal": {"data_ok": 0, "data_total": 3, "report": "missing"}},

@@ -117,14 +117,14 @@ def parse_reply(text: str) -> Action:
     """A command in the first fenced block, a submit on a DONE line, or a CHECK line, whichever comes first.
 
     The block's text is the command exactly as written. A DONE line is one that reads DONE once
-    whitespace and * # : . are stripped; everything after it is the report. A block opens on any line
+    whitespace and * # : . are stripped; every other line is the report (agents put it before or after). A block opens on any line
     that ends with three backticks and an optional language word; text before them is notes.
     Known limit: a command holding a line that starts with three backticks (a heredoc writing
     markdown) is cut at that line, since that line closes the block."""
     lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.strip(" \t*#:.") == "DONE":
-            return Action("submit", "\n".join(lines[i + 1:]).strip(), None, "done")
+            return Action("submit", "\n".join(lines[:i] + lines[i + 1:]).strip(), None, "done")
         if line.strip(" \t*#:.") == "CHECK":
             return Action("check", "", None, "check")
         if opening := OPENING.fullmatch(line):
