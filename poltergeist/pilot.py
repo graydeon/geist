@@ -12,7 +12,6 @@ from pathlib import Path
 from poltergeist.score import score_world
 from poltergeist.world import load, world_logs
 
-GPU_USD_PER_HOUR = 1.95
 
 
 def p90(xs: list[int]) -> int:
@@ -54,9 +53,9 @@ def main(run_dir: Path) -> None:
         inv = json.loads(meta.read_text()).get("invocations", [])
         gpu_s = sum(i.get("gpu_s") or 0 for i in inv)
         worlds = sum(len(i.get("statuses", {})) for i in inv) or 1
+        usd = sum(i.get("gpu_usd") or 0 for i in inv)   # priced at the run's own GPU rate
         if gpu_s:
-            print(f"GPU: {gpu_s} s in {len(inv)} starts, ${gpu_s / 3600 * GPU_USD_PER_HOUR:.2f}, "
-                  f"${gpu_s / 3600 * GPU_USD_PER_HOUR / worlds:.4f} per world over {worlds} worlds")
+            print(f"GPU: {gpu_s} s in {len(inv)} starts, ${usd:.2f}, ${usd / worlds:.4f} per world over {worlds} worlds")
 
 
 if __name__ == "__main__":
