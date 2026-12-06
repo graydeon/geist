@@ -29,13 +29,13 @@ EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": False}}
 RUNS = Path("/runs")
 
 app = modal.App("workbench")
-image = (
+base = (
     modal.Image.from_registry(VLLM_IMAGE)
     .entrypoint([])
     .run_commands("ln -sf $(which python3) /usr/bin/python")
-    .env({"HF_XET_HIGH_PERFORMANCE": "1", "HF_HUB_OFFLINE": "1"})
-    .add_local_python_source("poltergeist")
+    .env({"HF_XET_HIGH_PERFORMANCE": "1"})
 )
+image = base.env({"HF_HUB_OFFLINE": "1"}).add_local_python_source("poltergeist")
 runs_volume = modal.Volume.from_name("workbench-runs", create_if_missing=True)
 volumes = {
     "/root/.cache/huggingface": modal.Volume.from_name("huggingface-cache", create_if_missing=True),
@@ -151,7 +151,7 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
     return statuses
 
 
-@app.function(image=image.env({"HF_HUB_OFFLINE": "0"}), volumes=volumes, timeout=3600)
+@app.function(image=base, volumes=volumes, timeout=3600)
 def download_weights() -> str:
     """modal run poltergeist/modal_app.py::download_weights   (once per pinned revision)"""
     from huggingface_hub import snapshot_download
