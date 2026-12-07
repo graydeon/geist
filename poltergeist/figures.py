@@ -54,7 +54,7 @@ def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
                     fmt="o", capsize=3, color="#214f65")
     ax.set_yticks(ypos, ticklabels)
     ax.set_xlim(-0.03, 1.03)
-    ax.set_xlabel("Share of assigned worlds")
+    ax.set_xlabel("Share of worlds with an observed outcome")
     ax.set_title(title)
     ax.grid(axis="x", alpha=0.25)
 
