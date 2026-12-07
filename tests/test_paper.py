@@ -70,3 +70,12 @@ def test_unverified_ids_not_cited():
     txt = "".join(f.read_text() for f in TEX + [P / "refs.bib"])
     for bad in ("2611.12412", "1903.05168", "2509.18052", "2507.21017", "2611.32606"):
         assert bad not in txt, bad
+
+
+def test_cost_numbers_match_scaling_plan_table():
+    plan = (P.parent / "docs" / "scaling-plan.md").read_text()
+    nums = (P / "numbers.tex").read_text()
+    for key in ("Hundred", "TwoH", "FourH", "EightH"):
+        lo = re.search(r"\\numCost%s\}\{([\d.]+)\}" % key, nums).group(1)
+        hi = re.search(r"\\numCost%sHigh\}\{([\d.]+)\}" % key, nums).group(1)
+        assert f"${lo} to ${hi}" in plan, (key, lo, hi)
