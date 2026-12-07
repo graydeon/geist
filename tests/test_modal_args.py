@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from poltergeist import dev_run, modal_app
@@ -79,3 +81,19 @@ def test_core_entrypoint_validates_and_dispatches_without_modal(tmp_path, monkey
     assert legacy[1:8] == (["empty"], ["dates"], 1, 40, False, "", 3)
     assert legacy[9] is None and legacy[10] is False
     assert "1 worlds, 0 not ok" in capsys.readouterr().out
+
+
+def test_legacy_plan_cannot_reenter_core_output(tmp_path, monkeypatch):
+    monkeypatch.setattr(modal_app, "RUNS", tmp_path)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    sentinel = locked / "core-plan.json"
+    sentinel.write_text('{"sentinel": true}\n')
+
+    def popen_fail(*args, **kwargs):
+        raise AssertionError("server must not start")
+
+    monkeypatch.setattr(modal_app.subprocess, "Popen", popen_fail)
+    with pytest.raises(ValueError, match="cannot write"):
+        asyncio.run(modal_app.run_worlds._raw_f_("locked", ["empty"], ["dates"], 1, 40, False, "", 1, "fixture"))
+    assert sentinel.read_text() == '{"sentinel": true}\n'

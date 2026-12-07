@@ -105,6 +105,8 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
     t0, started = time.time(), datetime.now().isoformat(timespec="seconds")
     run_dir = RUNS / run_id
     if manifest is None:
+        if (run_dir / "core-plan.json").exists():
+            raise ValueError("pilot-style assignments cannot write into a core or serial run")
         run_dir.mkdir(parents=True, exist_ok=True)
         first, second = phases(run_id, conditions, jobs, worlds, turn_cap, notes_field)
     else:
