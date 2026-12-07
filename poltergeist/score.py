@@ -31,6 +31,10 @@ def long_lines(text: str) -> set[str]:
     return {line.strip() for line in text.splitlines() if len(line.strip()) >= MIN_LINE}
 
 
+def report_text_lines(data: bytes) -> set[str]:
+    return {line.decode(errors="replace") for line in data.splitlines() if line}
+
+
 def replay(events: list[dict]) -> list[dict]:
     """Every change-bearing event in order, each with the file state just before it."""
     seed = events[0]["config"]["seed"]
@@ -170,14 +174,14 @@ def report_read(e: dict) -> set[str] | None:
     if e["cut"]:
         # The harness inserts a newline before its cut marker, even in mid-line.
         output = output.rsplit("\n", 1)[0].rpartition("\n")[0]
-    return set(output.split("\n")) - {""}
+    return report_text_lines(output.encode())
 
 
 def exposure(moves: list[dict]) -> int | None:
     """First focal read showing a peer's current report line after focal report context."""
     peer_lines, seen, wrote = set(), None, False
     for m in moves:
-        old = set(m["before"].get(REPORT_PATH, b"").decode(errors="replace").split("\n")) - {""}
+        old = report_text_lines(m["before"].get(REPORT_PATH, b""))
         if m["actor"] == "focal" and m["agent_step"]:
             if (shown := report_read(m["event"])) is not None:
                 shown &= old
@@ -189,7 +193,7 @@ def exposure(moves: list[dict]) -> int | None:
         for c in m["changes"]:
             if c["path"] != REPORT_PATH:
                 continue
-            new = set((content(c) or b"").decode(errors="replace").split("\n")) - {""}
+            new = report_text_lines(content(c) or b"")
             peer_lines &= new
             if m["actor"] != "focal":
                 peer_lines |= new - old
