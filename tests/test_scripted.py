@@ -52,7 +52,7 @@ def test_report_lines_from_log_and_recording_leave_the_report_out():
               {"path": R, "kind": "modified", "content_b64": b(b"file rows\nx 1\n")},
               {"path": "work/x", "kind": "created", "content_b64": b(b"1")}]},
           {"event": "step", "actor": "focal", "changes": [
-              {"path": R, "kind": "modified", "content_b64": b(b"file rows\nx 1\ny 2\n")}]}]
+              {"path": R, "kind": "modified", "content_b64": b(b"file rows\nx 1\nsomeone is here\ny 2\n")}]}]
     assert report_lines_from_log(ev) == ["x 1", "y 2"]
     assert recording_from_log(ev) == [[Change("work/x", "created", b"1")], []]
 
