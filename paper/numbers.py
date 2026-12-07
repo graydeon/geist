@@ -32,7 +32,7 @@ def numbers():
     # Pilot-v3-a, development data. Source: docs/pilot-v3-a.md (run operator, 2026-12-07).
     n.update({"PilotWorlds": "190", "PilotExposed": "40", "PilotGhost": "60", "PilotNeed": "42",
               "PilotDirect": "35", "PilotCapable": "4", "PilotBoth": "10", "PilotDates": "23", "PilotDedupe": "17",
-              "PilotMain": "160", "PilotInstrument": "30", "PilotEmptyN": "60", "PilotPoltN": "30", "PilotBothN": "10",
+              "PilotMain": "160", "PilotInstrument": "30", "PilotEmptyN": "60",
               "PilotCleanEmpty": "65", "PilotCleanSeance": "5", "PilotUnexposed": "20", "PilotNoLater": "18", "PilotLiveFloor": "15", "PilotLive": "11", "PilotLiveN": "30", "PilotMetered": "2.47"})
     exposed, total = int(n["PilotExposed"]), int(n["PilotGhost"])
     rate = exposed / total

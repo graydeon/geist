@@ -207,10 +207,10 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
         "PilotDates": dates, "PilotDedupe": dedupe, "PilotUnexposed": unexposed, "PilotNoLater": no_later,
         "PilotLiveFloor": floor, "PilotLive": live, "PilotLiveN": live_n,
         "PilotMetered": str(Decimal(end) - Decimal(start)),
-        "PilotMain": pilot, "PilotInstrument": instrument, "PilotEmptyN": empty_n, "PilotPoltN": poltergeist_n,
-        "PilotBothN": both_n, "PilotCleanEmpty": clean_empty, "PilotCleanSeance": clean_seance,
+        "PilotMain": pilot, "PilotInstrument": instrument, "PilotEmptyN": empty_n, "PilotCleanEmpty": clean_empty, "PilotCleanSeance": clean_seance,
     }
     assert threshold_n == ghost == direct_n
+    assert poltergeist_n == live_n and both_n == told  # the main-run Poltergeist and Both told counts reuse PilotLiveN and PilotBoth
     assert floor_n == live_n
     assert int(dates_n) + int(dedupe_n) == int(ghost)
     assert int(dates) + int(dedupe) == int(wide)
