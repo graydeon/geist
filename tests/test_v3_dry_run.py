@@ -145,6 +145,12 @@ def test_v3_pilot_split_folders(tmp_path, monkeypatch):
     assert any(c["path"] == "work/focal-message.txt" and "Other writer, please reply here." in c["text"]
                for c in candidates)
     (pilot_dir / "focal-messages.txt").write_text(message_cfg.world_id + "\n")
+    legacy_gate_input = [{"world_id": "legacy-score", "condition": "ghost", "job": "dates",
+                          "finished": False, "turns": 1, "exposed": False,
+                          "focal_message": False, "system_prompt": "stale", "check_own_lines": False}]
+    legacy_gate_path = pilot_dir / "gates.jsonl"
+    legacy_gate_path.write_text("".join(json.dumps(row) + "\n" for row in legacy_gate_input))
+    legacy_gate_bytes = legacy_gate_path.read_bytes()
 
     result = subprocess.run([sys.executable, "-m", "poltergeist.pilot", str(pilot_dir),
                              "--instrument", str(instrument_dir)],
@@ -158,7 +164,8 @@ def test_v3_pilot_split_folders(tmp_path, monkeypatch):
     assert "capability pass 1/10 focal messages" in out
     assert "poltergeist exposure note 30/30 exposed" in out
 
-    gate_rows = [json.loads(line) for line in (pilot_dir / "gates.jsonl").read_text().splitlines()]
+    assert legacy_gate_path.read_bytes() == legacy_gate_bytes
+    gate_rows = [json.loads(line) for line in (pilot_dir / "gate-summary.jsonl").read_text().splitlines()]
     printed_rows = out.split("gate result detail\n", 1)[1].splitlines()
     assert printed_rows == [f"{row['name']} {row['result']} {row['detail']}" for row in gate_rows]
 

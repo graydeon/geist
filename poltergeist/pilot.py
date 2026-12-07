@@ -212,13 +212,18 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
     summary_path = run_dir / "gate-summary.jsonl"
     cached_gates = None
     legacy_score_input = False
-    if not gate_scores and gate_path.exists():
+    if gate_path.exists():
         existing = [json.loads(line) for line in gate_path.read_text().splitlines() if line.strip()]
-        if existing and all(isinstance(row, dict) and "name" in row and "result" in row for row in existing):
-            cached_gates = [Gate(row["name"], row["result"], row.get("detail", "")) for row in existing]
+        is_summary = existing and all(
+            isinstance(row, dict) and "name" in row and "result" in row for row in existing
+        )
+        if is_summary:
+            if not gate_scores:
+                cached_gates = [Gate(row["name"], row["result"], row.get("detail", "")) for row in existing]
         else:
-            gate_scores = existing
-            legacy_score_input = True
+            legacy_score_input = bool(existing)
+            if not gate_scores:
+                gate_scores = existing
     if not gate_scores and cached_gates is None:
         cached_gates = _read_gate_summary(summary_path)
 
@@ -255,8 +260,7 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
 
     instrument = tuple(gate_fields(events, score_world(events), set())
                        for path in world_logs(instrument_dir) if (events := load(path))) if instrument_dir else ()
-    gates = cached_gates if cached_gates is not None else judge(
-        gate_scores, resolve_check(gate_scores), instrument=instrument)
+    gates = judge(gate_scores, resolve_check(gate_scores), instrument=instrument)
     print(format_gates(gates))
     output_path = summary_path if legacy_score_input else gate_path
     output_path.write_text("".join(json.dumps(gate._asdict()) + "\n" for gate in gates))
