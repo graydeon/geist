@@ -189,8 +189,11 @@ def _png_text(path):
         return image.info
 
 
-def test_power_figure_keeps_planning_description_and_adds_canary(tmp_path):
+def test_power_figure_keeps_planning_description_and_adds_canary(tmp_path, monkeypatch):
     from poltergeist.figures import CANARY, build_power_figure
+
+    # Planning arithmetic is exercised separately; this test checks PNG metadata.
+    monkeypatch.setattr("poltergeist.figures.detectable", lambda n, p: .12)
 
     path = tmp_path / "power.png"
     build_power_figure(path)

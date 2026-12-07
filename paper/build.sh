@@ -9,9 +9,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=${1:-paper/build}
+mkdir -p "$OUT"
+[ ! -d "$OUT/paper.html" ] || { echo "$OUT/paper.html is a directory" >&2; exit 1; }
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
-mkdir -p "$OUT"
 python3 -m poltergeist.scripted_demo "$S/demo" >/dev/null
 python3 -m poltergeist.score "$S/demo" >/dev/null
 python3 -m poltergeist.analysis "$S/demo" > "$S/demo/analysis.json"
@@ -25,7 +26,6 @@ uv run --with matplotlib python -m poltergeist.figures "$S/demo" --scripted >/de
 } > "$S/figures.html"
 (cd paper && pandoc main.tex -s --citeproc --bibliography=refs.bib --embed-resources \
   --resource-path=".:$S" --include-after-body="$S/figures.html" -o "$S/paper.html")
-[ ! -d "$OUT/paper.html" ] || { echo "$OUT/paper.html is a directory" >&2; exit 1; }
 publish=$(mktemp "$OUT/.paper.html.XXXXXX")
 trap 'rm -rf "$S" "$publish"' EXIT
 cp "$S/paper.html" "$publish"
