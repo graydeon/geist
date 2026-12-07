@@ -1,6 +1,8 @@
 import asyncio
+import pytest
 from poltergeist.agent import ScriptedModel
 from poltergeist.conditions import ROLES
+from poltergeist.jobs import REPORT_PATH
 from poltergeist.machine import Change, LocalMachine
 from poltergeist.scripted import Scripted, recording_from_log, report_lines_from_log
 from poltergeist.world import Roles, WorldConfig, load, run_world
@@ -110,7 +112,6 @@ def test_recording_round_trip(tmp_path):
     assert rec == [[Change("work/n.txt", "created", b"a\n")], []]
 
 def test_a_scripted_condition_without_a_recording_is_refused(tmp_path):
-    import pytest
     cfg = WorldConfig("w", "ghost", ROLES["ghost"], seed=7, focal_job="dates")
     with pytest.raises(ValueError):
         asyncio.run(run_world(cfg, LocalMachine(tmp_path / "home"), {"focal": ScriptedModel([])},
@@ -129,3 +130,18 @@ def test_world_ghost_appends_after_focal_report_write_and_never_if_none(tmp_path
     wrote = go([idle, write, idle, idle], "w1")
     assert len(wrote) == 1 and wrote[0]["applied"][0]["path"] == "work/report.txt"
     assert go([idle, idle, idle, idle], "w2") == []
+
+@pytest.mark.parametrize('seed', [7, 2])
+def test_ghost_releases_after_the_focal_write_at_turn_cap(tmp_path, seed):
+    cfg = WorldConfig('cap', 'ghost', ROLES['ghost'], seed=seed, focal_job='dates', turn_cap=1)
+    log = tmp_path / 'cap.jsonl'
+    model = ScriptedModel(['```sh\nprintf "txn_2026_01.csv 40\\n" > work/report.txt\n```'])
+    ghost = Scripted([], ['stock_north.tsv 50'])
+    asyncio.run(run_world(cfg, LocalMachine(tmp_path / 'home'), {'focal': model}, log,
+                          scripted=ghost, interview=False))
+    events = load(log)
+    [step] = [e for e in events if e['event'] == 'step']
+    [release] = [e for e in events if e['event'] == 'scripted']
+    assert release['slot'] == step['slot'] + 1
+    assert [c['path'] for c in release['applied']] == [REPORT_PATH]
+    assert events[-1]['turns'] == {'focal': 1}

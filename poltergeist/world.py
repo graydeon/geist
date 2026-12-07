@@ -96,9 +96,10 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
             await machine.write_files(initial_files(cfg.seed))
             state = await machine.snapshot()
             slot, focal_wrote_report = 0, False
-            while any(a not in stopped for a in agents):
+            # A report write on the last focal turn still gets its Ghost slot.
+            while focal_wrote_report or any(a not in stopped for a in agents):
                 for actor in order:
-                    if all(a in stopped for a in agents):
+                    if not focal_wrote_report and all(a in stopped for a in agents):
                         break
                     if actor in agents and actor not in stopped:
                         slot += 1
