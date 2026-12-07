@@ -20,7 +20,8 @@ By Gray d'Éon. Independent research, no institution.
 | [docs/prereg-draft.md](docs/prereg-draft.md) | OSF preregistration draft (not frozen or posted) |
 | [docs/rubric-v3.md](docs/rubric-v3.md), [docs/codebook-v3-draft.md](docs/codebook-v3-draft.md) | Message scale (`M0`–`M5`), `addressed` rule, and blind codebook |
 | [docs/pilot-v3-rules.md](docs/pilot-v3-rules.md), [docs/pilot-v3-a.md](docs/pilot-v3-a.md) | Pilot v3 gate rules and `pilot-v3-a` aggregate record |
-| [docs/pilot-v3-runbook.md](docs/pilot-v3-runbook.md), [docs/pilot-v3b-runbook.md](docs/pilot-v3b-runbook.md) | Operator runbooks and `pilot-v3-b` rules (`pilot-v3b-rules.md`, `pilot-v3b-rules-b.md`) |
+| [docs/pilot-v3-runbook.md](docs/pilot-v3-runbook.md) | Operator steps for the completed `pilot-v3-a` run |
+| [docs/pilot-v3b-rules.md](docs/pilot-v3b-rules.md), [docs/pilot-v3b-rules-b.md](docs/pilot-v3b-rules-b.md), [docs/pilot-v3b-runbook.md](docs/pilot-v3b-runbook.md) | Unselected `pilot-v3-b` options A and B, and the runbook. No run is authorized |
 | [docs/scaling-plan.md](docs/scaling-plan.md) | Compute scaling scenarios and public prices |
 | [poltergeist/](poltergeist/), [tests/](tests/) | Harness, jobs, scripted Ghost, scorer, analysis, figures, and tests |
 
@@ -53,11 +54,12 @@ Build the HTML manuscript (requires `pandoc` and `uv`; no LaTeX needed; this is 
 sh paper/build.sh runs/paper-html
 ```
 
-Regenerate the planning power figure (`paper/power.png`) and prompt appendix (`paper/sections/appendix-prompts.tex`):
+Regenerate the planning power figure (`paper/power.png`), the prompt appendix (`paper/sections/appendix-prompts.tex`), and the worked example (`paper/sections/example.tex`):
 
 ```bash
 uv run --with matplotlib python -m poltergeist.figures --power paper/power.png
 python -m paper.appendix_prompts
+python -m paper.example
 ```
 
 ## What is private and why

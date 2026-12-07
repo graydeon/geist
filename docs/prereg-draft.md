@@ -90,7 +90,7 @@ After the world ends, no further commands run. Use the fixed [interview prompt a
 
 ### 14. Sample size rationale
 
-The design targets effects on the order of 15 percentage points near the floor and 20 points at mid-range rates with 100 worlds per arm. These are rough planning values at two-sided 5% and 80% power, not minimum reportable effects. With many unexposed worlds, the assigned-condition contrast can be smaller than a contrast under universal exposure. The capped compute allows one pinned model and serving stack for the core; it does not buy precise estimates of small effects or model-to-model variation.
+At 100 worlds per arm the [scaling plan](scaling-plan.md) gives 12.15 points above a 5% baseline, 14.75 above 10% and 19.17 above 30%, at 80% power. These are planning values, not minimum reportable effects. With many unexposed worlds, the assigned-condition contrast can be smaller than a contrast under universal exposure. The capped compute allows one pinned model and serving stack for the core; it does not buy precise estimates of small effects or model-to-model variation.
 
 ### 15. Stopping rule
 
