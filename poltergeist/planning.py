@@ -8,6 +8,26 @@ from statistics import NormalDist
 Z = NormalDist().inv_cdf(0.975)
 Z80 = NormalDist().inv_cdf(0.8)
 
+# GPU proxies from docs/scaling-plan.md; audit/instrument reserve from docs/pilot-v3-a.md.
+BLENDED_GPU = 0.6078 / 120
+SOLO_GPU = (0.011, 0.015)
+LIVE_GPU = 0.047
+INSTRUMENT_RESERVE = 0.70
+MONTHLY_CREDIT = 30
+
+
+def core_gpu_cost(n, solo):
+    """Five larger cells of n worlds each, plus 30 Both told worlds."""
+    return 2 * n * BLENDED_GPU + n * solo + (2 * n + 30) * LIVE_GPU
+
+
+def budget_marks():
+    """Conservative ends of the mixed GPU proxy ranges, not all-in forecasts."""
+    fixed = INSTRUMENT_RESERVE + core_gpu_cost(0, SOLO_GPU[1])
+    step = core_gpu_cost(2, SOLO_GPU[1]) - core_gpu_cost(0, SOLO_GPU[1])
+    return [(budget, 2 * int((budget - fixed) / step))
+            for budget in (MONTHLY_CREDIT, 10 * MONTHLY_CREDIT, 100 * MONTHLY_CREDIT)]
+
 
 def binomial(n, k, p):
     return comb(n, k) * p**k * (1 - p)**(n - k)
@@ -43,7 +63,7 @@ def rejection_bounds(n):
 
 def rejection_probability(n, p0, p1):
     """Two-sided, independent equal-size binomial arms; no exposure gate."""
-    a, b = ([binomial(n, k, p) for k in range(n + 1)] for p in (p0, p1))
+    a, b = (_binomial_weights(n, p) for p in (p0, p1))
     tails = []
     for probabilities in (a, b):
         tail = [0.0] * (n + 2)
@@ -53,6 +73,27 @@ def rejection_probability(n, p0, p1):
     at, bt = tails
     return fsum(a[lo] * bt[hi] + b[lo] * at[hi]
                 for lo, hi in enumerate(rejection_bounds(n)))
+
+
+def _binomial_weights(n, p):
+    # Grow from the mode, avoiding oversized binomial coefficients and underflow
+    # at the starting point when n is large.
+    weights = [0.0] * (n + 1)
+    if not 0 < p < 1:
+        weights[n if p else 0] = 1.0
+        return weights
+    mode = min(n, int((n + 1) * p))
+    weights[mode] = 1.0
+    for k in range(mode, 0, -1):
+        weights[k - 1] = weights[k] * (k / (n - k + 1)) * ((1 - p) / p)
+        if not weights[k - 1]:
+            break
+    for k in range(mode, n):
+        weights[k + 1] = weights[k] * ((n - k) / (k + 1)) * (p / (1 - p))
+        if not weights[k + 1]:
+            break
+    total = fsum(weights)
+    return [w / total for w in weights]
 
 
 def approximate_n(p0, p1):

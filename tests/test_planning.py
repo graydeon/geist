@@ -3,6 +3,25 @@ from math import hypot, isclose
 from poltergeist.planning import Z, binomial, passes, rejection_bounds, rejection_probability, wilson
 
 
+def test_compute_budget_marks_match_high_cost_scenarios():
+    from poltergeist.planning import INSTRUMENT_RESERVE, SOLO_GPU, budget_marks, core_gpu_cost
+
+    assert budget_marks() == [(30, 234), (300, 2500), (3000, 25164)]
+    for dollars, n in budget_marks():
+        assert INSTRUMENT_RESERVE + core_gpu_cost(n, SOLO_GPU[1]) <= dollars
+        assert INSTRUMENT_RESERVE + core_gpu_cost(n + 2, SOLO_GPU[1]) > dollars
+
+
+def test_large_arm_detectable_increase_brackets_target_power():
+    from poltergeist.planning import detectable
+
+    n, baseline = 25164, .30
+    increase = detectable(n, baseline)
+    assert .01 < increase < .013
+    assert rejection_probability(n, baseline, baseline + increase + 1e-6) >= .8
+    assert rejection_probability(n, baseline, baseline + increase - 1e-6) < .8
+
+
 def test_planning_arithmetic():
     assert passes(10, 1, 0) == 0
     assert isclose(passes(10, 1, 0.1), 1 - 0.9**10)

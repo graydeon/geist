@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from poltergeist.analysis import analyze, load_run
+from poltergeist.planning import budget_marks, detectable
 
 CONDITIONS = ("empty", "ghost", "poltergeist", "seance", "one_told", "both_told")
 LABELS = {"empty": "Empty house", "ghost": "Ghost", "poltergeist": "Poltergeist",
@@ -219,13 +220,53 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     return written
 
 
+def build_power_figure(path: Path) -> Path:
+    """Plot prospective Newcombe rejection power; no run data is used."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    marks = budget_marks()
+    sizes = sorted({100, 150, 200, 300, 400, 600, 800, 1200, 1800, 3500,
+                    5000, 8000, 12000, 18000, 30000, *(n for _, n in marks)})
+    fig, ax = plt.subplots(figsize=(7.6, 4.5))
+    for p, color, style in zip((.05, .10, .30), ("#006f73", "#194373", "#a14c29"), ("-", "--", "-.")):
+        ax.plot(sizes, [100 * detectable(n, p) for n in sizes], color=color,
+                linestyle=style, linewidth=2.2, label=f"{p:.0%} baseline")
+    for budget, n in marks:
+        ax.axvline(n, color="#606974", linestyle=":", linewidth=1)
+        ax.annotate(f"${budget:,}\n{n:,} worlds", (n, 1), xycoords=("data", "axes fraction"),
+                    xytext=(0, 5), textcoords="offset points", ha="center", va="bottom", fontsize=8)
+    ax.set(xscale="log", xlim=(95, 33000), ylim=(0, 21),
+           xlabel="Worlds per arm (log scale)", ylabel="Minimum detectable increase (percentage points)")
+    ticks = [100, 300, 1000, 3000, 10000, 30000]
+    ax.set_xticks(ticks, labels=[f"{n:,}" for n in ticks])
+    ax.grid(axis="y", alpha=.22)
+    ax.legend(loc="upper right", frameon=False)
+    fig.subplots_adjust(left=.15, right=.97, top=.84, bottom=.22)
+    fig.text(.15, .04, "PLANNING ONLY | 80% power, nominal 95% Newcombe intervals\n"
+             "Budget marks use a mixed GPU proxy, not all-in costs.", fontsize=9, color="#37414f")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=160, bbox_inches="tight", metadata={"Description": "PLANNING ONLY, NOT STUDY RESULTS"})
+    plt.close(fig)
+    return path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("run_dir", type=Path, nargs="?")
+    parser.add_argument("--power", type=Path, metavar="PNG", help="write a planning figure without run data")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--scripted", action="store_true", help="mark every output as scripted data")
     parser.add_argument("--turn-cap", type=int)
     args = parser.parse_args()
+    if args.power is not None:
+        if args.run_dir is not None or args.out is not None or args.scripted or args.turn_cap is not None:
+            parser.error("--power cannot be combined with run figure arguments")
+        print(build_power_figure(args.power))
+        return
+    if args.run_dir is None:
+        parser.error("supply RUN_DIR or --power PNG")
     for path in build_figures(args.run_dir, args.out, scripted=args.scripted, turn_cap=args.turn_cap):
         print(path)
 
