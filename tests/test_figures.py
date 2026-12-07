@@ -4,7 +4,8 @@ import pytest
 
 pytest.importorskip("matplotlib")
 
-from poltergeist.figures import build_figures
+import poltergeist.figures as figures
+from poltergeist.figures import build_figures, main
 
 
 def write_jsonl(path, rows):
@@ -43,3 +44,69 @@ def test_real_run_figures_do_not_get_scripted_stamp(tmp_path):
     paths = build_figures(tmp_path, pilot_gates=[])
     for path in paths:
         assert b"SCRIPTED DATA" not in path.read_bytes()
+
+
+def _write_minimal_scores(run_dir):
+    write_jsonl(run_dir / "scores.jsonl", [
+        {"world_id": f"ghost-{i}", "condition": "ghost", "job_finished": True,
+         "turns": 3, "first_exposure_turn": 1 if i < 4 else None, "candidates": []}
+        for i in range(5)
+    ])
+
+
+def test_pilot_cli_stamps_every_figure_as_development_data(tmp_path, monkeypatch):
+    _write_minimal_scores(tmp_path)
+    out = tmp_path / "figures"
+    monkeypatch.setattr("sys.argv", ["poltergeist.figures", str(tmp_path), "--out", str(out), "--pilot"])
+    stamped = []
+    original_save = figures._save
+
+    def capture(fig, path, stamp):
+        original_save(fig, path, stamp)
+        stamped.append((path.name, stamp, [text.get_text() for text in fig.texts]))
+
+    monkeypatch.setattr(figures, "_save", capture)
+
+    main()
+
+    paths = sorted(out.glob("*.png"))
+    assert len(paths) == 6
+    assert len(stamped) == 6
+    assert all(stamp == "pilot" and "PILOT DEVELOPMENT DATA, NOT RESULTS" in texts
+               for _, stamp, texts in stamped)
+    for path in paths:
+        assert b"PILOT DEVELOPMENT DATA, NOT RESULTS" in path.read_bytes()
+
+
+def test_pilot_meta_data_type_stamps_every_figure(tmp_path):
+    _write_minimal_scores(tmp_path)
+    (tmp_path / "meta.json").write_text(json.dumps({"data_type": "pilot"}))
+
+    paths = build_figures(tmp_path)
+
+    assert len(paths) == 6
+    for path in paths:
+        assert b"PILOT DEVELOPMENT DATA, NOT RESULTS" in path.read_bytes()
+
+
+def test_exposure_and_finish_panels_show_their_own_outcome_denominators(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    _write_minimal_scores(tmp_path)
+    saved = {}
+    original_save = figures._save
+
+    def capture(fig, path, stamp):
+        saved[path.name] = fig
+        original_save(fig, path, stamp)
+
+    monkeypatch.setattr(figures, "_save", capture)
+    build_figures(tmp_path)
+
+    axes = saved["exposure-finish.png"].axes
+    exposure_labels = [label.get_text() for label in axes[0].get_yticklabels()]
+    finish_labels = [label.get_text() for label in axes[1].get_yticklabels()]
+    assert exposure_labels == ["Ghost (4/5)"]
+    assert finish_labels == ["Ghost (5/5)"]
+    for fig in saved.values():
+        plt.close(fig)

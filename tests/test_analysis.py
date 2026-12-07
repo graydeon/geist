@@ -159,7 +159,7 @@ def test_rate_plot_keeps_zero_observations_unknown_and_labels_denominator():
     no_data = {"conditions": {"empty": {"worlds": 3, "exposed": wilson(0, 0)}}}
     _wilson_rates(ax, no_data, "exposed", "Exposure")
     assert not ax.lines
-    assert [label.get_text() for label in ax.get_yticklabels()] == ["Empty house (0/0; assigned 3)"]
+    assert [label.get_text() for label in ax.get_yticklabels()] == ["Empty house (0/0)"]
     assert ax.get_xlabel() == "Share of worlds with an observed outcome"
     assert [text.get_text() for text in ax.texts] == ["no observations"]
     plt.close(fig)
