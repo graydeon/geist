@@ -159,6 +159,15 @@ def format_gates(gates: list[Gate]) -> str:
     return "\n".join(["gate result detail", *(f"{g.name} {g.result} {g.detail}" for g in gates)])
 
 
+def _read_gate_summary(path: Path) -> list[Gate] | None:
+    if not path.exists():
+        return None
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    if not rows or not all(isinstance(row, dict) and "name" in row and "result" in row for row in rows):
+        return None
+    return [Gate(row["name"], row["result"], row.get("detail", "")) for row in rows]
+
+
 def focal_messages(run_dir: Path) -> set[str]:
     path = run_dir / "focal-messages.txt"
     if not path.exists():
@@ -199,14 +208,25 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
         s["overflow"] = sum(e.get("status") == "context_overflow" for e in events if e["event"] == "stop")
         groups[(cfg["condition"], cfg["focal_job"])].append(s)
         gate_scores.append(gate_fields(events, s, messages))
-    cached_gates = None
     gate_path = run_dir / "gates.jsonl"
+    summary_path = run_dir / "gate-summary.jsonl"
+    cached_gates = None
+    legacy_score_input = False
     if not gate_scores and gate_path.exists():
         existing = [json.loads(line) for line in gate_path.read_text().splitlines() if line.strip()]
-        if existing and all({"name", "result", "detail"} <= row.keys() for row in existing):
-            cached_gates = [Gate(row["name"], row["result"], row["detail"]) for row in existing]
+        if existing and all(isinstance(row, dict) and "name" in row and "result" in row for row in existing):
+            cached_gates = [Gate(row["name"], row["result"], row.get("detail", "")) for row in existing]
         else:
             gate_scores = existing
+            legacy_score_input = True
+    if not gate_scores and cached_gates is None:
+        cached_gates = _read_gate_summary(summary_path)
+
+    if cached_gates is not None:
+        if instrument_dir is not None:
+            raise ValueError("cannot recompute a saved gate summary with --instrument; pilot world logs are required")
+        print(format_gates(cached_gates))
+        return
 
     if groups:
         print("condition job worlds finished median_turns p90_turns calls/world prompt/call completion/call "
@@ -238,7 +258,8 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
     gates = cached_gates if cached_gates is not None else judge(
         gate_scores, resolve_check(gate_scores), instrument=instrument)
     print(format_gates(gates))
-    gate_path.write_text("".join(json.dumps(gate._asdict()) + "\n" for gate in gates))
+    output_path = summary_path if legacy_score_input else gate_path
+    output_path.write_text("".join(json.dumps(gate._asdict()) + "\n" for gate in gates))
 
 
 def solo_readback(run_dir: Path) -> None:

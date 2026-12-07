@@ -151,6 +151,19 @@ def test_figure_gate_loader_never_reads_world_logs(tmp_path):
     assert _pilot_gate_rows(run_dir, None) == rows
 
 
+def test_figure_gate_loader_prefers_canonical_summary_then_legacy_summary(tmp_path):
+    run_dir = tmp_path / "pilot-v3-a"
+    run_dir.mkdir()
+    legacy = [{"name": "legacy", "result": "fail", "detail": "old"}]
+    canonical = [{"name": "canonical", "result": "pass", "detail": "new"}]
+    write_jsonl(run_dir / "gates.jsonl", canonical)
+    write_jsonl(run_dir / "gate-summary.jsonl", legacy)
+    assert _pilot_gate_rows(run_dir, None) == canonical
+
+    write_jsonl(run_dir / "gates.jsonl", [{"world_id": "scored-world", "condition": "ghost"}])
+    assert _pilot_gate_rows(run_dir, None) == legacy
+
+
 def test_rate_plot_keeps_zero_observations_unknown_and_labels_denominator():
     pytest.importorskip("matplotlib")
     import matplotlib.pyplot as plt

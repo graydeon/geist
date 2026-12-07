@@ -79,7 +79,7 @@ def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
 def _pilot_gate_rows(run_dir: Path, supplied: list | None) -> list:
     if supplied is not None:
         return supplied
-    for filename in ("gate-summary.jsonl", "gates.jsonl"):
+    for filename in ("gates.jsonl", "gate-summary.jsonl"):
         path = run_dir / filename
         if not path.exists():
             continue

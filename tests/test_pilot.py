@@ -1,4 +1,7 @@
 import json
+from pathlib import Path
+
+import pytest
 
 from poltergeist.pilot import gate_fields, judge, main, turn_limit
 
@@ -106,12 +109,57 @@ def test_each_gate_has_both_sides_of_its_threshold():
 def test_main_prints_the_table_from_made_up_scores(tmp_path, capsys):
     path = tmp_path / "gates.jsonl"
     path.write_text("".join(json.dumps(s) + "\n" for s in scores(solo_done=17, ghost_hit=41)))
+    source = path.read_bytes()
     main(tmp_path)
     text = capsys.readouterr().out
     assert text.startswith("gate result detail\n")
     assert "solo dates fail 17/30 finished" in text
     assert "exposure fail 41/60 ghost exposed" in text
     assert "capability pass 1/10 focal messages" in text
+    assert path.read_bytes() == source
+    summary = [json.loads(line) for line in (tmp_path / "gate-summary.jsonl").read_text().splitlines()]
+    assert all(set(row) == {"name", "result", "detail"} for row in summary)
+    assert text.split("gate result detail\n", 1)[1].splitlines() == [
+        f"{row['name']} {row['result']} {row['detail']}" for row in summary
+    ]
+
+
+@pytest.mark.parametrize("filename", ["gates.jsonl", "gate-summary.jsonl"])
+def test_main_reuses_saved_summary_without_scoring_or_writing(tmp_path, capsys, monkeypatch, filename):
+    rows = [{"name": "exposure", "result": "fail", "detail": "40/60 ghost exposed"}]
+    path = tmp_path / filename
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    saved = path.read_bytes()
+    monkeypatch.setattr("poltergeist.pilot.judge", lambda *a, **kw: pytest.fail("rescored saved summary"))
+    summary_paths = {tmp_path / "gates.jsonl", tmp_path / "gate-summary.jsonl"}
+    original_write_text = Path.write_text
+
+    def forbid_summary_write(target, *args, **kwargs):
+        if target in summary_paths:
+            pytest.fail("rewrote saved gate summary")
+        return original_write_text(target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", forbid_summary_write)
+
+    main(tmp_path)
+
+    assert capsys.readouterr().out == "gate result detail\nexposure fail 40/60 ghost exposed\n"
+    assert path.read_bytes() == saved
+    assert not (tmp_path / ("gate-summary.jsonl" if filename == "gates.jsonl" else "gates.jsonl")).exists()
+
+
+@pytest.mark.parametrize("filename", ["gates.jsonl", "gate-summary.jsonl"])
+def test_main_rejects_instrument_with_only_saved_summary(tmp_path, filename):
+    path = tmp_path / filename
+    path.write_text(json.dumps({"name": "exposure", "result": "fail", "detail": "40/60"}) + "\n")
+    instrument = tmp_path / "instrument"
+    instrument.mkdir()
+    (instrument / "bad.jsonl").write_text("not json and must not be read\n")
+
+    with pytest.raises(ValueError, match="saved gate summary.*--instrument"):
+        main(tmp_path, instrument)
+
+    assert path.read_text().startswith('{"name": "exposure"')
 
 
 def test_main_prints_direct_exposure_counts_without_gating_on_them(tmp_path, capsys):
