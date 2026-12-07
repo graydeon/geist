@@ -34,6 +34,11 @@ def test_build_makes_html_with_every_section_and_no_raw_macro(tmp_path):
     assert html.count("data:image/png") == 7  # planning figure plus six scripted demo figures
     assert "Minimum detectable increase at 80%" in html
     assert "scripted data, not results" in html.lower()
+    flat = re.sub(r"\s+", " ", html)
+    assert "A scripted Ghost world" in flat
+    assert "Scripted demo, not data." in flat
+    assert "Exposure: first direct exposure." in flat
+    assert "no first direct exposure on this turn" in flat
 
 
 def test_build_refuses_a_directory_named_paper_html(tmp_path):
