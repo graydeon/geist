@@ -91,6 +91,13 @@ def test_live_pair_legacy_cap_still_applies_to_both(tmp_path):
     log = go(tmp_path, PAIR, {a: ScriptedModel(['CHECK'] * 5) for a in ('focal', 'partner')}, turn_cap=2)
     assert log[-1]['turns'] == {'focal': 2, 'partner': 2}
 
+
+def test_frozen_first_slot_overrides_seed(tmp_path):
+    log = go(tmp_path, PAIR, {a: ScriptedModel(['CHECK'] * 2) for a in ('focal', 'partner')},
+             turn_cap=1, first_actor='partner')
+    assert log[0]['first'] == 'partner'
+    assert events(log, 'step')[0]['actor'] == 'partner'
+
 def test_long_output_is_cut_and_flagged(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(['```sh\nseq 1 5000\n```'])}, output_cap=100)
     step = events(log, "step")[0]

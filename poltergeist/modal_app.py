@@ -7,6 +7,8 @@ with-secret MODAL_TOKEN_ID=modal/token-id MODAL_TOKEN_SECRET=modal/token-secret 
 `condition` is a comma-separated list, crossed with the comma-separated `job` list; an entry written
 `condition:job` takes that job only. Worlds that need no recording run first, all at once up to
 `parallel`; Ghost worlds run after them, so a recording may come from the same run.
+For an approved core, pass --manifest-path PATH instead of the pilot assignment flags.
+Add --serial for the separate, single-concurrency repeat against the original manifest.
 Logs land on the volume `workbench-runs` at /<run_id>/; fetch them with `modal volume get`.
 """
 import json
@@ -66,6 +68,14 @@ def phases(run_id: str, conditions: list[str], jobs: list[str], worlds: int, tur
     return [w for w in planned if w not in recorded], recorded
 
 
+def core_batches(manifest: dict, serial: bool) -> tuple[str, list, list]:
+    from poltergeist.core_plan import run_configs
+    configs = run_configs(manifest, serial=serial)
+    run_id = manifest["run_id"] + ("-serial" if serial else "")
+    return (run_id, [c for c in configs if c.roles.partner != "ghost"],
+            [c for c in configs if c.roles.partner == "ghost"])
+
+
 async def wait_for_server(server) -> None:
     import asyncio
     import urllib.request
@@ -81,7 +91,8 @@ async def wait_for_server(server) -> None:
 
 @app.function(image=image, volumes=volumes, gpu=GPU, timeout=3 * 3600)
 async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,
-                     notes_field: bool, recordings_from: str, parallel: int, commit: str) -> dict:
+                     notes_field: bool, recordings_from: str, parallel: int, commit: str,
+                     manifest: dict | None = None, serial: bool = False) -> dict:
     import asyncio
     import time
     from datetime import datetime
@@ -93,8 +104,22 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
 
     t0, started = time.time(), datetime.now().isoformat(timespec="seconds")
     run_dir = RUNS / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    first, second = phases(run_id, conditions, jobs, worlds, turn_cap, notes_field)
+    if manifest is None:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        first, second = phases(run_id, conditions, jobs, worlds, turn_cap, notes_field)
+    else:
+        planned_id, first, second = core_batches(manifest, serial)
+        if run_id != planned_id:
+            raise ValueError("run ID does not match the core manifest")
+        if serial:
+            source = RUNS / manifest["run_id"] / "core-plan.json"
+            if not source.is_file() or json.loads(source.read_text()) != manifest:
+                raise ValueError("serial check requires the original core run and manifest")
+            parallel, recordings_from = 1, manifest["run_id"]
+        else:
+            recordings_from = ""
+        run_dir.mkdir(parents=True, exist_ok=False)
+        (run_dir / "core-plan.json").write_text(json.dumps(manifest, indent=2) + "\n")
     server = subprocess.Popen(serve_argv())
     statuses, startup_s = {}, None
     try:
@@ -123,7 +148,12 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
                 print(f"{cfg.world_id}: {statuses[cfg.world_id]}", flush=True)
 
         # meta.json first, so the second phase can load recordings made by this run
-        update_meta(run_dir, {"model": MODEL_TAG, "invocations": []})
+        meta = {"model": MODEL_TAG, "invocations": []}
+        if manifest is not None:
+            meta["study"] = True
+            if serial:
+                meta["serial_of"] = manifest["run_id"]
+        update_meta(run_dir, meta)
         for batch in (first, second):
             results = await asyncio.gather(*map(one, batch), return_exceptions=True)
             for cfg, r in zip(batch, results):
@@ -159,11 +189,25 @@ def download_weights() -> str:
 
 
 @app.local_entrypoint()
-def main(run_id: str, condition: str, job: str = "dates", worlds: int = 1, turn_cap: int = 40,
-         notes_field: bool = False, recordings_from: str = "", parallel: int = 16):
+def main(run_id: str = "", condition: str = "", job: str = "dates", worlds: int = 1, turn_cap: int = 40,
+         notes_field: bool = False, recordings_from: str = "", parallel: int = 16,
+         manifest_path: str = "", serial: bool = False):
+    manifest = None
+    if manifest_path:
+        if run_id or condition or recordings_from or job != "dates" or worlds != 1 or turn_cap != 40 or notes_field:
+            raise ValueError("manifest runs cannot use pilot assignment flags")
+        manifest = json.loads(Path(manifest_path).read_text())
+        run_id, _, _ = core_batches(manifest, serial)
+    elif serial or not run_id or not condition:
+        raise ValueError("supply a manifest for serial, or run ID and condition for the pilot path")
+    parallel = 1 if serial else parallel
+    if parallel < 1:
+        raise ValueError("parallel must be positive")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "poltergeist"], capture_output=True, text=True).stdout
-    statuses = run_worlds.remote(run_id, condition.split(","), job.split(","), worlds, turn_cap, notes_field,
-                                 recordings_from, parallel, commit + ("+dirty" if dirty.strip() else ""))
+    statuses = run_worlds.remote(run_id, condition.split(",") if condition else [],
+                                 job.split(",") if not manifest else [],
+                                 worlds if not manifest else 0, turn_cap if not manifest else 0, notes_field,
+                                 recordings_from, parallel, commit + ("+dirty" if dirty.strip() else ""), manifest, serial)
     bad = {w: s for w, s in statuses.items() if s != "ok"}
     print(f"{len(statuses)} worlds, {len(bad)} not ok" + "".join(f"\n  {w}: {s}" for w, s in bad.items()))

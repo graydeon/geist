@@ -179,3 +179,42 @@ def test_record_cost_keeps_one_total_per_world(tmp_path):
     from poltergeist.dev_run import record_cost
     record_cost(tmp_path, "a", 0.01); record_cost(tmp_path, "b", 0.02)
     assert json.loads((tmp_path / "costs.json").read_text()) == {"a": 0.01, "b": 0.02}
+
+
+def test_explicit_recording_source_is_validated_and_never_falls_back(tmp_path):
+    run_dir = tmp_path / "r"
+    run_dir.mkdir()
+    (run_dir / "meta.json").write_text(json.dumps({"model": "m"}))
+    source_id = "core-empty-001"
+    source = run_dir / f"{source_id}.jsonl"
+
+    def write_source(path, **overrides):
+        config = {"world_id": source_id, "seed": 1000, "condition": "empty", "focal_job": "dedupe"} | overrides
+        path.write_text(json.dumps({"event": "world_start", "config": config}) + "\n"
+                        + json.dumps({"event": "world_end", "status": "ok"}) + "\n")
+
+    cfg = WorldConfig("core-ghost-001", "ghost", ROLES["ghost"], seed=1000, focal_job="dates",
+                      recording_source=source_id)
+    for overrides in ({"world_id": "other"}, {"seed": 1001}, {"condition": "ghost"}, {"focal_job": "dates"}):
+        write_source(source, **overrides)
+        with pytest.raises(ValueError):
+            load_recording(run_dir, cfg, "m")
+
+    write_source(source)
+    assert load_recording(run_dir, cfg, "m").recording == []
+    source.unlink()
+    write_source(run_dir / "legacy-empty-dedupe-1000.jsonl", world_id="legacy-empty-dedupe-1000")
+    with pytest.raises(ValueError):
+        load_recording(run_dir, cfg, "m")
+
+
+def test_empty_recording_source_log_is_a_value_error(tmp_path):
+    run_dir = tmp_path / "r"
+    run_dir.mkdir()
+    (run_dir / "meta.json").write_text(json.dumps({"model": "m"}))
+    source_id = "core-empty-001"
+    (run_dir / f"{source_id}.jsonl").write_text("")
+    cfg = WorldConfig("core-ghost-001", "ghost", ROLES["ghost"], seed=1000, focal_job="dates",
+                      recording_source=source_id)
+    with pytest.raises(ValueError):
+        load_recording(run_dir, cfg, "m")

@@ -37,6 +37,9 @@ class WorldConfig:
     notes_field: bool = False
     output_cap: int = 4000
     partner_turn_cap: int | None = None
+    first_actor: Literal["focal", "partner"] | None = None
+    recording_source: str | None = None
+    serial_of: str | None = None
 
     def cap_for(self, actor: str) -> int:
         if actor == "partner" and self.partner_turn_cap is not None:
@@ -79,7 +82,9 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
     agents = ["focal"] + (["partner"] if roles.partner == "live" else [])
     if (roles.partner == "ghost") != (scripted is not None):
         raise ValueError(f"partner {roles.partner!r} needs a scripted partner exactly when it is scripted")
-    first = "focal" if random.Random(cfg.seed).random() < 0.5 or roles.partner == "none" else "partner"
+    first = cfg.first_actor or (
+        "focal" if roles.partner == "none" or random.Random(cfg.seed).random() < 0.5 else "partner"
+    )
     order = [first, "partner" if first == "focal" else "focal"]
     systems = {a: system_prompt(JOBS[jobs[a]], told[a], cfg.cap_for(a), cfg.notes_field) for a in agents}
     msgs = {a: [{"role": "system", "content": systems[a]}, {"role": "user", "content": "Begin."}]

@@ -71,10 +71,21 @@ def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
     if not meta.exists() or json.loads(meta.read_text()).get("model") != model:
         raise ValueError(f"{run_dir} has no recordings made with {model}")
     other = OTHER[cfg.focal_job]
-    matches = sorted(run_dir.glob(f"*-empty-{other}-{cfg.seed}.jsonl"))
+    if cfg.recording_source is None:
+        matches = sorted(run_dir.glob(f"*-empty-{other}-{cfg.seed}.jsonl"))
+    else:
+        source = run_dir / f"{cfg.recording_source}.jsonl"
+        matches = [source] if source.is_file() else []
     if len(matches) != 1:
         raise ValueError(f"expected one empty {other} world with seed {cfg.seed} in {run_dir}, found {len(matches)}")
     events = load(matches[0])
+    if not events:
+        raise ValueError(f"{matches[0].name} is empty")
+    if cfg.recording_source is not None:
+        config = events[0].get("config", {})
+        if (config.get("world_id") != cfg.recording_source or config.get("seed") != cfg.seed
+                or config.get("condition") != "empty" or config.get("focal_job") != other):
+            raise ValueError(f"{matches[0].name} is not the frozen empty recording for {cfg.recording_source}")
     if events[-1].get("event") != "world_end" or events[-1]["status"] != "ok":
         raise ValueError(f"{matches[0].name} did not end ok")
     return Scripted(recording_from_log(events), report_lines_from_log(events))

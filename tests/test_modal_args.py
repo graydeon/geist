@@ -1,3 +1,5 @@
+import pytest
+
 from poltergeist import dev_run, modal_app
 from poltergeist.modal_app import phases, serve_argv
 
@@ -31,3 +33,49 @@ def test_output_cap_fits_a_script_and_hosted_runs_stop_where_the_pinned_server_d
     # check1: 27% of replies at 400 tokens were scripts cut off mid-line
     assert modal_app.MAX_TOKENS == dev_run.PINNED_MAX_TOKENS == 1200
     assert modal_app.CONTEXT_LIMIT == dev_run.CONTEXT_LIMIT == 32768
+
+
+def test_core_batches_split_primary_and_serial_without_changing_recording_sources():
+    from poltergeist.core_plan import plan
+    manifest = plan("core", 17, 88, 2, {"dates": 2, "dedupe": 5})
+    run_id, first, second = modal_app.core_batches(manifest, False)
+    assert run_id == "core" and len(first) == 430 and len(second) == 100
+
+    serial_id, serial_first, serial_second = modal_app.core_batches(manifest, True)
+    assert serial_id == "core-serial" and len(serial_first) == 10 and len(serial_second) == 2
+    repeats = serial_first + serial_second
+    assert len({cfg.world_id for cfg in repeats}) == len(repeats)
+    assert all(cfg.world_id == cfg.serial_of + "-serial" for cfg in repeats)
+    original_ghost = {cfg.world_id: cfg for cfg in second}
+    assert all(cfg.recording_source == original_ghost[cfg.serial_of].recording_source
+               for cfg in serial_second)
+    assert all(not cfg.recording_source.endswith("-serial") for cfg in serial_second)
+
+
+def test_core_entrypoint_validates_and_dispatches_without_modal(tmp_path, monkeypatch, capsys):
+    import json
+    from poltergeist.core_plan import plan
+    manifest = plan("core", 17, 88, 2, {"dates": 2, "dedupe": 5})
+    path = tmp_path / "core.json"
+    path.write_text(json.dumps(manifest))
+    sent = []
+
+    class StubbedRemote:
+        def remote(self, *args):
+            sent.append(args)
+            return {"w": "ok"}
+
+    monkeypatch.setattr(modal_app, "run_worlds", StubbedRemote())
+    with pytest.raises(ValueError, match="assignment flags"):
+        modal_app.main.info.raw_f(run_id="x", manifest_path=str(path))
+    modal_app.main.info.raw_f(manifest_path=str(path), serial=True, parallel=7)
+    args = sent[0]
+    assert args[0] == "core-serial" and args[1:8] == ([], [], 0, 0, False, "", 1)
+    assert args[9] == manifest and args[10] is True
+
+    modal_app.main.info.raw_f(run_id="pilot", condition="empty", parallel=3)
+    legacy = sent[1]
+    assert legacy[0] == "pilot"
+    assert legacy[1:8] == (["empty"], ["dates"], 1, 40, False, "", 3)
+    assert legacy[9] is None and legacy[10] is False
+    assert "1 worlds, 0 not ok" in capsys.readouterr().out
