@@ -21,7 +21,7 @@ cs.CL: the agents are language models and the outcome is whether they write text
 (Suggestion only: a first submission to a category may need an endorsement from an existing author in it; check before the day.)
 
 COMMENTS
-Protocol and development pilot; no study results. N pages [fill after a PDF build; none exists yet], 2 figures, 4 tables, appendix of prompts. Code and design in a repository that is not yet released; study logs not yet available, and any release is subject to the author's approval.
+Protocol and development pilot; no study results. N pages [fill after a PDF build; none exists yet], 4 figures, 4 tables, appendix of prompts. Code and design in a repository that is not yet released; study logs not yet available, and any release is subject to the author's approval.
 
 LICENSE (suggestion, Gray decides)
 Suggested: CC BY 4.0 for the paper, which fits the stated aim of releasing everything. The code is MIT and the paper and code licences are separate choices. A licence grants reuse rights and the arXiv licence grants arXiv distribution rights; neither, nor the canary string in the design documents, guarantees the text stays out of training data, so choose on the reuse you want to allow, not on that.

@@ -31,7 +31,11 @@ def test_build_makes_html_with_every_section_and_no_raw_macro(tmp_path):
     text = re.sub(r"data:image/png;base64,[A-Za-z0-9+/=]+", "", html)
     for raw in ("\\num", "\\placeholder", "\\cite", "\\ref{", "\\texttt", "\\begin{", "??"):
         assert raw not in text, raw
-    assert html.count("data:image/png") == 7  # planning figure plus six scripted demo figures
+    import base64
+    assert html.count("scripted data, not results\" style") == 6  # the six demo figures, stamped
+    assert html.count("data:image/png") == 9  # planning figure, two pilot figures, six scripted
+    for png in ("power.png", "figures/pilot-v3-a/turns.png", "figures/pilot-v3-a/exposure-finish.png"):
+        assert base64.b64encode((ROOT / "paper" / png).read_bytes()).decode() in html, png
     assert "Minimum detectable increase at 80%" in html
     assert "scripted data, not results" in html.lower()
     flat = re.sub(r"\s+", " ", html)
