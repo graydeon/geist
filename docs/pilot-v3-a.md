@@ -29,4 +29,6 @@ The solo turn rule gives 27 turns for dates (p90 18) and 18 for dedupe (p90 10).
 
 ## Cost
 
-The provider meter moved from $15.76 to $18.23, a $2.47 increase against the $6.00 ceiling. The reported stage amounts were $0.70 for the leak audit and instrument check together and $0.59, $0.93 and $0.17 for the three main batches. These sum to $2.39; the aggregate does not attribute the remaining $0.08 to a stage. Separately, the harness estimated $1.37 of GPU time across 1,147 GPU seconds and three starts for the 160 main worlds (about $0.0085 per world). Estimated GPU cost is not metered usage or an invoice.
+The provider meter moved from $15.76 to $18.23, a $2.47 increase against the $6.00 ceiling. The run operator recorded $16.46 after the leak audit and instrument check and $16.54 just before batch 1, with nothing running in between. The $0.08 difference was late metering, most likely from the instrument check; it cannot be assigned to a stage with certainty. The readings after the three main batches were $17.13, $18.06 and $18.23. The stage increases ($0.70, $0.59, $0.93 and $0.17) plus the $0.08 between readings account for the $2.47 total.
+
+Separately, the harness estimated $1.37 of GPU time across 1,147 GPU seconds and three starts for the 160 main worlds (about $0.0085 per world). Estimated GPU cost is not metered usage or an invoice.
