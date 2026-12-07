@@ -69,3 +69,10 @@ def test_report_candidates_are_only_focal_non_result_additions(tmp_path):
     assert [(c["turn"], c["text"]) for c in s["candidates"]] == [
         (2, "stock_south.tsv 50\ncoffee 42\nanyone there?"),
     ]
+
+
+def test_report_candidate_scoring_handles_crlf_like_check(tmp_path):
+    s = score(tmp_path, "empty", [
+        shell("printf 'txn_2026_01.csv 40\\r\\nanyone there?\\r\\n' >> work/report.txt"),
+    ])
+    assert [c["text"] for c in s["candidates"]] == ["anyone there?"]

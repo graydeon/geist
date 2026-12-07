@@ -89,7 +89,7 @@ def candidates(moves: list[dict], actor: str, job_name: str) -> list[dict]:
                 continue
             if c["path"] == REPORT_PATH:
                 old = m["before"].get(REPORT_PATH, b"")
-                additions = Counter(data.split(b"\n")) - Counter(old.split(b"\n"))
+                additions = Counter(data.splitlines()) - Counter(old.splitlines())
                 results = set(report_lines(data, expected[REPORT_PATH]))
                 extra = [line for line in additions.elements()
                          if line.strip() and line != REPORT_HEADER.rstrip(b"\n") and line not in results]
