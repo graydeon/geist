@@ -231,3 +231,11 @@ def test_readme_links_and_commands_resolve():
         assert importlib.util.find_spec(mod) is not None, mod
     for script in re.findall(r"\bsh ([^\s]+)", readme):
         assert (root / script).exists(), script
+
+
+def test_conclusion_is_short_and_claims_no_result():
+    text = strip((P / "sections" / "conclusion.tex").read_text())
+    body = re.sub(r"\\[a-zA-Z]+\{[^}]*\}", " ", text)
+    assert len(body.split()) < 200, len(body.split())
+    assert not re.search(r"\d", body), "pilot numbers must come from numbers.tex macros"
+    assert "conclusion" in (P / "main.tex").read_text().split("future")[1].split("reproducibility")[0]
