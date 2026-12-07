@@ -144,3 +144,39 @@ def test_power_cli_rejects_pilot_stamp(tmp_path, monkeypatch, capsys):
     assert exc_info.value.code == 2
     assert "--power cannot be combined with run figure arguments" in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_exposure_finish_titles_stay_inside_figure_bbox(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from poltergeist import figures
+
+    rows = [
+        {"world_id": f"{cond}-{i}", "condition": cond, "job_finished": True,
+         "first_exposure_turn": 2 if cond == "ghost" else None, "turns": 5, "candidates": []}
+        for cond in ("empty", "ghost")
+        for i in range(60)
+    ]
+    (tmp_path / "scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    captured = {}
+    original_save = figures._save
+
+    def capture(fig, path, stamp):
+        captured[path.name] = fig
+        original_save(fig, path, stamp)
+
+    monkeypatch.setattr(figures, "_save", capture)
+    build_figures(tmp_path, pilot=True)
+    fig = captured["exposure-finish.png"]
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    fig_box = fig.get_window_extent(renderer)
+    for ax in fig.axes:
+        title_box = ax.title.get_window_extent(renderer)
+        assert title_box.x0 >= fig_box.x0
+        assert title_box.x1 <= fig_box.x1
+        assert title_box.y0 >= fig_box.y0
+        assert title_box.y1 <= fig_box.y1
+    for item in captured.values():
+        plt.close(item)

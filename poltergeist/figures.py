@@ -124,10 +124,10 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     fig.tight_layout()
     path = out_dir / "conditions.png"; _save(fig, path, stamp_type); plt.close(fig); written.append(path)
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.5))
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.5))
     _wilson_rates(axes[0], summary, "exposed", "Exposure (95% Wilson intervals)")
     _wilson_rates(axes[1], summary, "finished", "Finished data files (95% Wilson intervals)")
-    fig.tight_layout()
+    fig.tight_layout(w_pad=2.0)
     path = out_dir / "exposure-finish.png"; _save(fig, path, stamp_type); plt.close(fig); written.append(path)
 
     fig, ax = plt.subplots(figsize=(10, 5.5))
