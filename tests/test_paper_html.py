@@ -11,9 +11,16 @@ pytestmark = pytest.mark.skipif(not (shutil.which("pandoc") and shutil.which("uv
                                 reason="needs pandoc and uv")
 
 
-def test_build_makes_html_with_every_section_and_no_raw_macro():
-    subprocess.run(["sh", str(ROOT / "paper" / "build.sh")], check=True, capture_output=True, cwd=ROOT)
-    html = (ROOT / "paper" / "build" / "paper.html").read_text()
+def test_build_makes_html_with_every_section_and_no_raw_macro(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    keep = out / "keep.txt"
+    keep.write_text("mine")
+    before = (ROOT / "paper" / "numbers.tex").read_bytes()
+    subprocess.run(["sh", str(ROOT / "paper" / "build.sh"), str(out)], check=True, capture_output=True, cwd=ROOT)
+    assert keep.read_text() == "mine" and sorted(p.name for p in out.iterdir()) == ["keep.txt", "paper.html"]
+    assert (ROOT / "paper" / "numbers.tex").read_bytes() == before
+    html = (out / "paper.html").read_text()
     titles = []
     for f in sorted((ROOT / "paper" / "sections").glob("*.tex")):
         titles += re.findall(r"\\section\{([^}]+)\}", f.read_text())

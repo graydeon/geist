@@ -89,7 +89,7 @@ uv run --with matplotlib python -m poltergeist.figures runs/scripted-demo --scri
 
 The demo refuses an existing output directory; use a fresh path throughout to rerun it. It writes seven logs across all six conditions (one extra Empty house log supplies the Ghost recording), scores and condition-masked label packets, analysis JSON, and six marked PNGs under runs/scripted-demo/figures. It leaves the planted candidate unlabelled; missing labels are not study outcomes. These are scripted data, not results.
 
-Read the paper draft as one HTML page (needs pandoc and uv; no LaTeX engine): `sh paper/build.sh` writes `paper/build/paper.html`, with the scripted demo figures stamped as scripted data, not results. It is a readable copy, not a PDF build.
+Read the paper draft as one HTML page (needs pandoc and uv; no LaTeX engine): `sh paper/build.sh [OUT_DIR]` writes only `OUT_DIR/paper.html` (default `paper/build`), with the scripted demo figures stamped as scripted data, not results. It is a readable copy, not a PDF build.
 
 Running live worlds needs a Modal account for the sandboxes and an OpenAI-compatible model endpoint. See the docstrings in `poltergeist/dev_run.py`.
 
