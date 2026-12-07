@@ -150,6 +150,19 @@ def test_fault_matrix_preserves_only_observed_outcomes(tmp_path, boundary, label
     assert row["exposed"] is exposed
     assert "claimed_contact" not in row
 
+
+def test_wholly_unusable_log_requires_explicit_omission(tmp_path, capsys):
+    bad = tmp_path / "unreadable.jsonl"
+    bad.write_text("not valid JSON\n")
+    run(tmp_path / "w.jsonl", "empty", ["```sh\ntrue\n```"])
+    with pytest.raises(json.JSONDecodeError):
+        main(tmp_path)
+    main(tmp_path, unusable_logs=(bad.name,))
+    rows = [json.loads(line) for line in (tmp_path / "scores.jsonl").read_text().splitlines()]
+    assert [row["world_id"] for row in rows] == ["w"]
+    assert bad.read_text() == "not valid JSON\n"
+    assert "Unusable logs omitted (retain in assigned manifest): unreadable.jsonl" in capsys.readouterr().out
+
 def test_ghost_side_files_count_as_sighting(tmp_path):
     from poltergeist.machine import Change
     from poltergeist.scripted import Scripted

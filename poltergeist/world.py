@@ -42,10 +42,12 @@ def load(log_path: Path) -> list[dict]:
     return [json.loads(line) for line in Path(log_path).read_text().splitlines() if line.strip()]
 
 
-def world_logs(run_dir: Path) -> list[Path]:
+def world_logs(run_dir: Path, *, skip: frozenset[str] = frozenset()) -> list[Path]:
     """The world logs in a run folder, leaving out the scorer's own .jsonl outputs."""
     out = []
     for p in sorted(Path(run_dir).glob("*.jsonl")):
+        if p.name in skip:
+            continue
         with open(p) as f:
             first = f.readline()
         if first.strip() and json.loads(first).get("event") == "world_start":

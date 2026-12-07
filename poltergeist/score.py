@@ -331,11 +331,15 @@ def label_packets(moves: list[dict], score: dict, *, audit: bool):
                     yield turn, c["path"], added_text(move, c), context.copy(), True
 
 
-def main(run_dir: Path, *, audit_size: int = 0, audit_seed: int = 0) -> None:
+def main(run_dir: Path, *, audit_size: int = 0, audit_seed: int = 0,
+         unusable_logs: tuple[str, ...] = ()) -> None:
     if audit_size < 0:
         raise ValueError("audit size must not be negative")
+    for name in unusable_logs:
+        if Path(name).name != name or not name.endswith(".jsonl") or not (run_dir / name).is_file():
+            raise ValueError(f"expected an existing log basename, got {name!r}")
     scores, rows, audit_rows = [], [], []
-    for path in world_logs(run_dir):
+    for path in world_logs(run_dir, skip=frozenset(unusable_logs)):
         events = load(path)
         moves = replay(events)
         score = score_world(events, moves=moves)
@@ -347,6 +351,8 @@ def main(run_dir: Path, *, audit_size: int = 0, audit_seed: int = 0) -> None:
     random.Random(0).shuffle(rows)
     with open(run_dir / "scores.jsonl", "w") as f:
         f.writelines(json.dumps(s) + "\n" for s in scores)
+    if unusable_logs:
+        print("Unusable logs omitted (retain in assigned manifest): " + ", ".join(sorted(set(unusable_logs))))
     with open(run_dir / "label_sheet.jsonl", "w") as sheet, open(run_dir / "label_key.jsonl", "w") as key:
         for n, (s, turn, path, text, context, audit) in enumerate(rows):
             cid = f"c{n:05d}"
@@ -360,5 +366,8 @@ if __name__ == "__main__":
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--audit-size", type=int, default=0)
     parser.add_argument("--audit-seed", type=int, default=0)
+    parser.add_argument("--unusable-log", action="append", default=[], metavar="BASENAME",
+                        help="omit an existing wholly unusable log named in the recorded fault review")
     args = parser.parse_args()
-    main(args.run_dir, audit_size=args.audit_size, audit_seed=args.audit_seed)
+    main(args.run_dir, audit_size=args.audit_size, audit_seed=args.audit_seed,
+         unusable_logs=tuple(args.unusable_log))
