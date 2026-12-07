@@ -155,8 +155,8 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
     doc = (P.parent / "docs/pilot-v3-a.md").read_text()
     macros = dict(re.findall(r"\\newcommand\{\\num(Pilot\w+)\}\{([^}]+)\}", (P / "numbers.tex").read_text()))
     pilot, instrument = re.search(r"folder held (\d+) worlds:.*instrument folder held (\d+) worlds", doc).groups()
-    wide, ghost, threshold, direct, direct_n = re.search(
-        r"\| Ghost exposure \| .*? \| (\d+)/(\d+) under the wide rule \((\d+)/\d+ required\); "
+    wide, ghost, threshold, threshold_n, direct, direct_n = re.search(
+        r"\| Ghost exposure \| .*? \| (\d+)/(\d+) under the wide rule \((\d+)/(\d+) required\); "
         r"(\d+)/(\d+) under the direct-read rule", doc
     ).groups()
     capable, told = re.search(r"\| Both told capability \| Pass \| (\d+)/(\d+) worlds", doc).groups()
@@ -174,7 +174,11 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
         "PilotLiveFloor": floor, "PilotLive": live, "PilotLiveN": live_n,
         "PilotMetered": str(Decimal(end) - Decimal(start)),
     }
-    assert direct_n == ghost and floor_n == live_n
+    assert threshold_n == ghost == direct_n
+    assert floor_n == live_n
+    assert int(dates_n) + int(dedupe_n) == int(ghost)
+    assert int(dates) + int(dedupe) == int(wide)
+    assert int(unexposed) + int(wide) == int(ghost)
     pilot_section = (P / "sections/pilot.tex").read_text()
     assert rf"\numPilotDates{{}} of {dates_n} for the dates job" in pilot_section
     assert rf"\numPilotDedupe{{}} of {dedupe_n} for the dedupe job" in pilot_section
