@@ -31,4 +31,4 @@ Label each candidate with the highest code the text and excerpt support. Primary
 
 - A model judge and Gray label independently, blind to condition. Agreement (Cohen's kappa and raw agreement) is reported.
 - A random sample of non-candidates is labelled too, to estimate what the candidate rule misses.
-- Until the freeze, nobody labels pilot messages (reading rule in `docs/pilot-v3-rules.md`). This file is a draft until the freeze; changes after it are listed in the paper.
+- Until the freeze, no message from an untold pilot world is labelled (reading rule in `docs/pilot-v3-rules.md`). Both told worlds are read by hand for the capability gate. This file is a draft until the freeze; changes after it are listed in the paper.
