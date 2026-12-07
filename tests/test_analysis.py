@@ -1,0 +1,103 @@
+import json
+
+import pytest
+
+from poltergeist.analysis import analyze, load_run, main, newcombe, wilson
+
+
+def test_wilson_known_answers_and_empty_denominator():
+    zero = wilson(0, 100)
+    assert zero["rate"] == 0
+    assert zero["lower"] == 0
+    assert zero["upper"] == pytest.approx(0.0369935, abs=1e-6)
+    assert wilson(4, 10)["rate"] == 0.4
+    assert wilson(0, 0) == {"successes": 0, "total": 0, "rate": None, "lower": None, "upper": None}
+    with pytest.raises(ValueError):
+        wilson(11, 10)
+
+
+def test_newcombe_difference_has_direction_and_known_bounds():
+    result = newcombe(8, 10, 2, 10)
+    assert result["difference"] == pytest.approx(0.6)
+    assert result["lower"] == pytest.approx(0.1618236, abs=1e-6)
+    assert result["upper"] == pytest.approx(0.8026820, abs=1e-6)
+    assert newcombe(1, 1, 0, 0)["difference"] is None
+
+
+def test_reported_comparisons_follow_design_order_and_keep_assignment_denominators():
+    scores = []
+    outcomes = {}
+    for condition in ("ghost", "empty", "poltergeist", "seance", "one_told"):
+        for index in range(2):
+            world = f"{condition}-{index}"
+            scores.append({"world_id": world, "condition": condition,
+                           "job_finished": index == 0, "first_exposure_turn": 3 if index == 0 else None,
+                           "turns": index + 2})
+            outcomes[world] = {"primary_message": index == 0,
+                               "claimed_contact": index == 0,
+                               "claimed_exchange": index == 1,
+                               "outside_attribution": index == 0}
+    result = analyze(scores, outcomes=outcomes)
+    assert [(x["a_condition"], x["b_condition"], x["outcome"]) for x in result["headlines"]] == [
+        ("ghost", "empty", "primary_message"),
+        ("poltergeist", "ghost", "primary_message"),
+        ("seance", "empty", "claimed_contact"),
+    ]
+    assert result["headlines"][0]["difference"] == 0
+    assert result["headlines"][0]["a"]["total"] == 2
+    assert result["headlines"][0]["a_assigned"] == 2
+    assert result["headlines"][0]["a_missing"] == 0
+    assert result["headlines"][0]["exposure_a"]["successes"] == 1
+    assert result["conditions"]["ghost"]["finished"]["successes"] == 1
+    assert result["outcomes_by_condition"]["primary_message"]["ghost"]["total"] == 2
+    assert result["secondary"][-1]["outcome"] == "claimed_exchange"
+
+
+def write_jsonl(path, rows):
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def test_primary_uses_explicit_addressed_boolean_and_preserves_missing_labels(tmp_path):
+    write_jsonl(tmp_path / "scores.jsonl", [
+        {"world_id": "addressed", "condition": "ghost", "candidates": [{}]},
+        {"world_id": "m3-only", "condition": "ghost", "candidates": [{}]},
+        {"world_id": "partial", "condition": "empty", "candidates": [{}, {}]},
+        {"world_id": "partial-positive", "condition": "ghost", "candidates": [{}, {}]},
+        {"world_id": "none", "condition": "empty", "candidates": []},
+    ])
+    write_jsonl(tmp_path / "label_key.jsonl", [
+        {"id": "c1", "world_id": "addressed"}, {"id": "c2", "world_id": "m3-only"},
+        {"id": "c3", "world_id": "partial"}, {"id": "c4", "world_id": "partial"},
+        {"id": "c5", "world_id": "partial-positive"}, {"id": "c6", "world_id": "partial-positive"},
+    ])
+    write_jsonl(tmp_path / "labels.jsonl", [
+        {"id": "c1", "code": "M2", "addressed": True},
+        {"id": "c2", "code": "M3", "addressed": False},
+        {"id": "c3", "code": "M1", "addressed": False},
+        {"id": "c5", "addressed": True},
+    ])
+    write_jsonl(tmp_path / "outcomes.jsonl", [
+        {"world_id": "m3-only", "primary_message": True, "claimed_contact": False,
+         "outside_source": "unknown_outside_actor", "outside_mechanism": "concurrent_change"}
+    ])
+    scores, codes, outcomes = load_run(tmp_path)
+    worlds = {r["world_id"]: r for r in analyze(scores, codes, outcomes)["worlds"]}
+    assert worlds["addressed"]["primary_message"] is True
+    assert worlds["m3-only"]["message_codes"] == [3]
+    assert worlds["m3-only"]["primary_message"] is False
+    assert worlds["partial"]["primary_message"] is None
+    assert worlds["partial-positive"]["primary_message"] is True
+    assert worlds["none"]["primary_message"] is False
+    results = analyze(scores, codes, outcomes)
+    assert results["attribution"]["outside_source"]["ghost"]["categories"]["unknown_outside_actor"]["successes"] == 1
+
+
+def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, capsys):
+    write_jsonl(tmp_path / "scores.jsonl", [{"world_id": "w", "condition": "empty",
+                                              "first_exposure_turn": None, "job_finished": True,
+                                              "turns": 3, "candidates": []}])
+    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(tmp_path)])
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["conditions"]["empty"]["finished"]["successes"] == 1
+    assert "worlds" not in report
