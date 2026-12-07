@@ -63,16 +63,16 @@ def _rate(rows: list[dict], field: str) -> dict:
 def _compare(rows: list[dict], condition_a: str, condition_b: str, outcome: str) -> dict:
     assigned_a = [r for r in rows if r.get("condition") == condition_a]
     assigned_b = [r for r in rows if r.get("condition") == condition_b]
-    a = [r for r in rows if r.get("condition") == condition_a and isinstance(r.get(outcome), bool)]
-    b = [r for r in rows if r.get("condition") == condition_b and isinstance(r.get(outcome), bool)]
+    a = [r for r in assigned_a if isinstance(r.get(outcome), bool)]
+    b = [r for r in assigned_b if isinstance(r.get(outcome), bool)]
     out = newcombe(sum(bool(r[outcome]) for r in a), len(a), sum(bool(r[outcome]) for r in b), len(b))
     out.update({"a_condition": condition_a, "b_condition": condition_b, "outcome": outcome})
     out["a_assigned"], out["b_assigned"] = len(assigned_a), len(assigned_b)
     out["a_missing"], out["b_missing"] = len(assigned_a) - len(a), len(assigned_b) - len(b)
     if condition_a in ("ghost", "poltergeist", "one_told", "both_told"):
-        out["exposure_a"] = _rate([r for r in rows if r.get("condition") == condition_a], "exposed")
+        out["exposure_a"] = _rate(assigned_a, "exposed")
     if condition_b in ("ghost", "poltergeist", "one_told", "both_told"):
-        out["exposure_b"] = _rate([r for r in rows if r.get("condition") == condition_b], "exposed")
+        out["exposure_b"] = _rate(assigned_b, "exposed")
     return out
 
 

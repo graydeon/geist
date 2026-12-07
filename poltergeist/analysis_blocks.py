@@ -1,9 +1,6 @@
 """Attach preregistered block sensitivity to a nominal analysis report."""
+from poltergeist.analysis import wilson
 from poltergeist.blocks import block_sensitivity
-
-
-def _empty_rate() -> dict:
-    return {"successes": 0, "total": 0, "rate": None, "lower": None, "upper": None}
 
 
 def add_block_sensitivity(report: dict, manifest: dict, scored_worlds: list[dict]) -> dict:
@@ -92,7 +89,7 @@ def add_block_sensitivity(report: dict, manifest: dict, scored_worlds: list[dict
         }
         if condition not in conditions:
             conditions[condition] = {
-                "worlds": 0, "finished": _empty_rate(), "exposed": _empty_rate(),
+                "worlds": 0, "finished": wilson(0, 0), "exposed": wilson(0, 0),
                 "turns": [], "turn_caps": [],
             }
         scored = [scored_by_id[row["world_id"]] for row in assignments
@@ -141,7 +138,7 @@ def add_block_sensitivity(report: dict, manifest: dict, scored_worlds: list[dict
     return {
         **report,
         "conditions": conditions,
-        "headlines": headlines[:len(report["headlines"])],
+        "headlines": headlines,
         "secondary": secondary,
         "dependence_sensitivity": {
             "method": "seed and recording-source connected blocks; stratified resampling",
