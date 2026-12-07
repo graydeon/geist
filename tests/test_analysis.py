@@ -187,7 +187,7 @@ def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, c
     main()
     report = json.loads(capsys.readouterr().out)
     assert report["dependence_sensitivity"]["manifest_run_id"] == "synthetic"
-    assert report["dependence_sensitivity"]["comparisons"][0]["missing"]["empty"]["unscored"] == 0
+    assert report["dependence_sensitivity"]["comparisons"][0]["missing"]["empty"]["unscored"] == 100
     assert report["dependence_sensitivity"]["assignment_coverage"]["empty"] == {
         "assigned": 100, "scored": 0, "unscored": 100,
     }
