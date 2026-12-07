@@ -14,7 +14,7 @@ def strip(t):
 def test_files_have_canary():
     for f in TEX + [P / "refs.bib"]:
         assert CANARY in f.read_text().splitlines()[0], f
-    for f in (P / "__init__.py", P / "appendix_prompts.py", P / "example.py", P / "numbers.py"):
+    for f in (P / "__init__.py", P / "appendix_prompts.py", P / "appendix_rubric.py", P / "example.py", P / "numbers.py"):
         assert CANARY in f.read_text().splitlines()[0], f
     build = (P / "build.sh").read_text().splitlines()
     assert build[0] == "#!/bin/sh"
@@ -243,3 +243,17 @@ def test_conclusion_is_short_and_claims_no_result():
     assert len(body.split()) < 200, len(body.split())
     assert not re.search(r"\d", body), "pilot numbers must come from numbers.tex macros"
     assert "conclusion" in (P / "main.tex").read_text().split("future")[1].split("reproducibility")[0]
+
+
+def test_rubric_appendix_matches_the_doc():
+    from paper.appendix_rubric import DOC, render
+
+    tex = (P / "sections" / "appendix-rubric.tex").read_text()
+    assert tex == render()
+    doc = DOC.read_text()
+    for code in ("M0", "M1", "M2", "M3", "M4", "M5"):
+        assert re.search(rf"^\| {code} \|", doc, re.M) and f"{code} &" in tex, code
+    rules = re.findall(r"^\d+\. ", doc.split("## Rules")[1].split("## Procedure")[0], re.M)
+    assert tex.split("\\subsection{Rules}")[1].split("\\subsection{Procedure}")[0].count("\\item") == len(rules)
+    assert "not data from any world" in tex
+    assert "addressed" in tex and "these lines are not mine" in tex
