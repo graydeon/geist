@@ -29,7 +29,7 @@ def test_build_makes_html_with_every_section_and_no_raw_macro(tmp_path):
         plain = title.replace("\\'", "").replace("\\\"", "")
         assert plain.split(":")[0] in html, title
     text = re.sub(r"data:image/png;base64,[A-Za-z0-9+/=]+", "", html)
-    for raw in ("\\num", "\\placeholder", "\\cite", "\\ref{", "\\texttt", "\\begin{", "??"):
+    for raw in ("\\num", "\\placeholder", "\\cite", "\\ref{", "\\texttt", "\\begin{", "??", "[sec:", "[fig:", "[tab:"):
         assert raw not in text, raw
     import base64
     assert html.count("scripted data, not results\" style") == 6  # the six demo figures, stamped
