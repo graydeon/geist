@@ -56,7 +56,7 @@ def serve_argv() -> list[str]:
 
 
 def phases(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,
-           notes_field: bool) -> tuple[list, list]:
+           notes_field: bool = True) -> tuple[list, list]:
     """The planned worlds, split into those that need no recording and the Ghost worlds."""
     from poltergeist.conditions import plan_worlds
     planned = []

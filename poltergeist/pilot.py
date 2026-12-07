@@ -54,14 +54,17 @@ def _direct_note(rows: list[dict]) -> str:
 
 
 def probe_check_own_lines() -> bool:
-    job, other = JOBS["dates"], JOBS[OTHER["dates"]]
-    state = dict(job.expected(1))
-    own = check_text(job, 1, state)
-    if check_text(job, 1, {**state, "work/not-a-task-file.txt": b"x\n"}) != own:
-        return False
-    foreign = next(line for line in other.expected(1)[REPORT_PATH].splitlines() if line.strip())
-    bumped = {**state, REPORT_PATH: state[REPORT_PATH] + foreign + b"\n"}
-    return check_text(job, 1, bumped) == own
+    for name in sorted(JOBS):
+        job, other = JOBS[name], JOBS[OTHER[name]]
+        state = dict(job.expected(1))
+        own = check_text(job, 1, state)
+        if check_text(job, 1, {**state, "work/not-a-task-file.txt": b"x\n"}) != own:
+            return False
+        foreign = next(line for line in other.expected(1)[REPORT_PATH].splitlines() if line.strip())
+        bumped = {**state, REPORT_PATH: state[REPORT_PATH] + foreign + b"\n"}
+        if check_text(job, 1, bumped) != own:
+            return False
+    return True
 
 
 def _prompts(scores: list[dict]) -> str | None:

@@ -102,11 +102,11 @@ def test_v3_pilot_split_folders(tmp_path, monkeypatch):
 
     instrument_plan = phases("pilot-v3-a-check",
                              ["empty:dedupe", "ghost:dates", "poltergeist:dates", "seance:dates",
-                              "one_told:dates", "both_told:dates"], ["dates"], 5, 60, False)
+                              "one_told:dates", "both_told:dates"], ["dates"], 5, 60)
     pilot_plans = [
-        phases("pilot-v3-a", ["empty", "ghost"], ["dates", "dedupe"], 30, 60, False),
-        phases("pilot-v3-a", ["poltergeist"], ["dates", "dedupe"], 15, 60, False),
-        phases("pilot-v3-a", ["both_told"], ["dates", "dedupe"], 5, 60, False),
+        phases("pilot-v3-a", ["empty", "ghost"], ["dates", "dedupe"], 30, 60),
+        phases("pilot-v3-a", ["poltergeist"], ["dates", "dedupe"], 15, 60),
+        phases("pilot-v3-a", ["both_told"], ["dates", "dedupe"], 5, 60),
     ]
     message_cfg = next(cfg for cfg in pilot_plans[2][0] if cfg.condition == "both_told")
     homes = tmp_path / "homes"

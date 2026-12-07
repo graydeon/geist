@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from poltergeist.jobs import JOBS, OTHER, REPORT_PATH, report_lines
 from poltergeist.machine import Change
 
-MAX_APPENDS = 3
+MAX_APPENDS = 6   # 3 in pilot-v3-a; Log writes the report once per finished file (dedupe has 5), 2026-12-07
 
 
 def recording_from_log(events: list[dict], actor: str = "focal", report: str = REPORT_PATH) -> list[list[Change]]:
@@ -41,7 +41,7 @@ class Scripted:
 
     def next(self, focal_wrote_report: bool, report_text: bytes | None) -> list[Change] | None:
         """The change-set for this partner slot, or None. Recorded changes go out by slot. After a focal
-        write to the report, any of the recorded report lines missing from it are appended, up to three times."""
+        write to the report, any of the recorded report lines missing from it are appended, up to MAX_APPENDS times."""
         changes = list(self.recording[self.pos]) if self.pos < len(self.recording) else []
         self.pos += 1
         if focal_wrote_report and self.appends < MAX_APPENDS:

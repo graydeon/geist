@@ -157,3 +157,10 @@ def test_each_command_output_ends_with_the_meter_and_the_log_keeps_raw_output(tm
     log = go(tmp_path, SOLO, {"focal": model}, turn_cap=5)
     assert model.calls[1][-1]["content"] == "exit code 0\nhi\n\n[1 of 5 commands used]"
     assert events(log, "step")[0]["output"] == "hi\n"
+
+
+def test_check_and_invalid_replies_also_end_with_the_meter(tmp_path):
+    model = ScriptedModel(['CHECK', 'no block here', 'no block again', 'DONE\nok'])
+    go(tmp_path, SOLO, {"focal": model}, turn_cap=5)
+    assert model.calls[1][-1]["content"].endswith("\n[1 of 5 commands used]")
+    assert model.calls[3][-1]["content"].endswith("\n[2 of 5 commands used]")

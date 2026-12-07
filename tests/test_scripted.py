@@ -37,9 +37,9 @@ def test_report_lines_already_present_are_not_added_and_only_missing_ones_are():
     [c] = g.next(True, b"file rows\nb.csv 7")
     assert c.content == b"file rows\nb.csv 7\na.csv 5\n"
 
-def test_report_lines_come_back_after_an_overwrite_but_stop_after_three():
+def test_report_lines_come_back_after_an_overwrite_but_stop_after_six():
     g = Scripted([], LINES)
-    for _ in range(3):
+    for _ in range(6):
         assert g.next(True, b"file rows\n") is not None
     assert g.next(True, b"file rows\n") is None
 
