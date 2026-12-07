@@ -9,3 +9,4 @@ __pycache__/
 internal/
 .claude/
 audit/
+paper/build/
