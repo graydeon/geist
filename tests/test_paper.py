@@ -132,9 +132,9 @@ def test_paper_core_exposure_floors_match_preregistration():
     prereg = (P.parent / "docs/prereg-draft.md").read_text()
     analysis = (P / "sections/analysis.tex").read_text()
     status = (P / "sections/pilot.tex").read_text()
-    ghost = re.search(r"Interpret below (\d+ of \d+) Ghost worlds exposed", prereg).group(1)
+    ghost_min, ghost_n = re.search(r"Interpret below (\d+) of (\d+) Ghost worlds exposed", prereg).groups()
     live = re.search(r"or the core has fewer than (\d+ of \d+)", prereg).group(1)
-    assert f"If fewer than {ghost} Ghost worlds are exposed" in analysis
+    assert f"If fewer than {ghost_min} of the {ghost_n} Ghost worlds are exposed" in analysis
     assert f"at least {live} Poltergeist worlds are exposed" in analysis
     assert f"at least {live} in the core" in status
 
