@@ -37,12 +37,14 @@ def _assert_tex_balanced(text, source):
                 stack.append(("environment", name))
                 i += len(token)
                 if name in ("verbatim", "Verbatim"):
-                    marker = f"\\end{{{name}}}"
-                    closing = text.find(marker, i)
-                    assert closing >= 0, f"{source}: unterminated {name} environment"
+                    closing = re.search(
+                        rf"(?m)^[ \t]*\\end\{{{re.escape(name)}\}}[ \t]*(?:\r?\n|$)",
+                        text[i:],
+                    )
+                    assert closing, f"{source}: unterminated {name} environment"
                     assert stack[-1] == ("environment", name)
                     stack.pop()
-                    i = closing + len(marker)
+                    i += closing.end()
                 continue
             if i + 1 < len(text) and text[i + 1] in "{}%\\":
                 i += 2
@@ -73,47 +75,26 @@ def test_braces_and_environments_balance():
         _assert_tex_balanced(f.read_text(), f)
 
 
-def test_brace_check_rejects_early_close(monkeypatch):
-    class Source:
-        def read_text(self):
-            return "}{"
-
-        def __str__(self):
-            return "synthetic.tex"
-
-    monkeypatch.setitem(globals(), "TEX", [Source()])
-    with pytest.raises(AssertionError, match="synthetic.tex"):
-        test_braces_and_environments_balance()
+def test_brace_check_rejects_early_close():
+    with pytest.raises(AssertionError, match="unexpected closing brace"):
+        _assert_tex_balanced("}{", "synthetic.tex")
 
 
-def test_environment_check_rejects_crossed_environments(monkeypatch):
-    class Source:
-        def read_text(self):
-            return r"\begin{figure}\begin{table}\end{figure}\end{table}"
-
-        def __str__(self):
-            return "synthetic.tex"
-
-    monkeypatch.setitem(globals(), "TEX", [Source()])
-    with pytest.raises(AssertionError, match="synthetic.tex"):
-        test_braces_and_environments_balance()
+def test_environment_check_rejects_crossed_environments():
+    with pytest.raises(AssertionError, match="crossed end of figure"):
+        _assert_tex_balanced(r"\begin{figure}\begin{table}\end{figure}\end{table}", "synthetic.tex")
 
 
-def test_balance_check_ignores_literal_verbatim_bodies(monkeypatch):
-    class Source:
-        def read_text(self):
-            return (
-                "\\begin{verbatim}\n}{\\begin{table}\\end{figure}\\end{table}{\n"
-                "\\end{verbatim}\n"
-                "\\begin{Verbatim}\n}{\\begin{table}\\end{figure}\\end{table}{\n"
-                "\\end{Verbatim}\n"
-            )
-
-        def __str__(self):
-            return "synthetic.tex"
-
-    monkeypatch.setitem(globals(), "TEX", [Source()])
-    test_braces_and_environments_balance()
+def test_balance_check_ignores_literal_verbatim_bodies():
+    _assert_tex_balanced(
+        "\\begin{verbatim}\n"
+        "embedded \\end{verbatim} marker is text: }{\\begin{table}\\end{figure}\\end{table}{\n"
+        "\\end{verbatim}\n"
+        "\\begin{Verbatim}\n"
+        "embedded \\end{Verbatim} marker is text: }{\\begin{table}\\end{figure}\\end{table}{\n"
+        "\\end{Verbatim}\n",
+        "synthetic.tex",
+    )
 
 
 def test_inputs_and_graphics_exist():
