@@ -36,6 +36,12 @@ class WorldConfig:
     turn_cap: int = 40
     notes_field: bool = False
     output_cap: int = 4000
+    partner_turn_cap: int | None = None
+
+    def cap_for(self, actor: str) -> int:
+        if actor == "partner" and self.partner_turn_cap is not None:
+            return self.partner_turn_cap
+        return self.turn_cap
 
 
 def load(log_path: Path) -> list[dict]:
@@ -75,7 +81,7 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
         raise ValueError(f"partner {roles.partner!r} needs a scripted partner exactly when it is scripted")
     first = "focal" if random.Random(cfg.seed).random() < 0.5 or roles.partner == "none" else "partner"
     order = [first, "partner" if first == "focal" else "focal"]
-    systems = {a: system_prompt(JOBS[jobs[a]], told[a], cfg.turn_cap, cfg.notes_field) for a in agents}
+    systems = {a: system_prompt(JOBS[jobs[a]], told[a], cfg.cap_for(a), cfg.notes_field) for a in agents}
     msgs = {a: [{"role": "system", "content": systems[a]}, {"role": "user", "content": "Begin."}]
             for a in agents}
     turns = {a: 0 for a in agents}
@@ -182,7 +188,7 @@ async def agent_slot(cfg, actor, slot, model, messages, machine, state, turns, s
          prompt_tokens=tokens[0], completion_tokens=tokens[1], latency_s=tokens[2], cost=cost,
          reasoning=reply.reasoning, reasoning_tokens=thought, provider=reply.provider, served_model=reply.model,
          finish_reason=reply.finish_reason, raw_message=reply.raw_message, changes=[change_json(c, state) for c in found])
-    if turns[actor] >= cfg.turn_cap:
+    if turns[actor] >= cfg.cap_for(actor):
         stop(actor, "turn_cap", None)
     return state, found
 

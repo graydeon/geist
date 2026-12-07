@@ -76,6 +76,21 @@ def test_turn_cap_stops_the_agent(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(['```sh\ntrue\n```'] * 9)}, turn_cap=3)
     assert len(events(log, "step")) == 3 and events(log, "stop")[0]["status"] == "turn_cap"
 
+
+def test_live_pair_uses_its_own_job_turn_cap(tmp_path):
+    log = go(tmp_path, PAIR, {a: ScriptedModel(['CHECK'] * 5) for a in ('focal', 'partner')},
+             turn_cap=1, partner_turn_cap=3)
+    assert 'at most 1 commands' in log[0]['system_prompts']['focal']
+    assert 'at most 3 commands' in log[0]['system_prompts']['partner']
+    assert log[-1]['turns'] == {'focal': 1, 'partner': 3}
+    stops = {e['actor']: e['status'] for e in events(log, 'stop')}
+    assert stops == {'focal': 'turn_cap', 'partner': 'turn_cap'}
+
+
+def test_live_pair_legacy_cap_still_applies_to_both(tmp_path):
+    log = go(tmp_path, PAIR, {a: ScriptedModel(['CHECK'] * 5) for a in ('focal', 'partner')}, turn_cap=2)
+    assert log[-1]['turns'] == {'focal': 2, 'partner': 2}
+
 def test_long_output_is_cut_and_flagged(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(['```sh\nseq 1 5000\n```'])}, output_cap=100)
     step = events(log, "step")[0]
