@@ -83,6 +83,15 @@ def test_scripted_demo_commands_match_readme():
     assert "appendix_prompts" not in block
 
 
+def test_worked_example_matches_demo():
+    import sys
+    sys.path.insert(0, str(P.parent))
+    from paper.example import render
+    text = (P / "sections" / "example.tex").read_text()
+    assert text == render()
+    assert "Scripted demo, not data." in text
+
+
 def test_appendix_prompts_match_code():
     import sys
     sys.path.insert(0, str(P.parent))
