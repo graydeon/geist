@@ -33,3 +33,22 @@ def test_design_planning_values():
     assert round(rejection_probability(100, .10, .25), 5) == .81109
     assert round(rejection_probability(100, .30, .50), 5) == .83201
     assert round(rejection_probability(100, .05, .10), 5) == .23812
+
+
+def test_passes_matches_exact_rational_binomial_recomputation():
+    from fractions import Fraction
+    from math import comb
+
+    cases = [
+        (30, 18, 60, 100),
+        (60, 42, 81, 100),
+        (60, 42, 60, 100),
+        (30, 15, 50, 100),
+        (10, 1, 70, 100),
+        (100, 60, 81, 100),
+        (100, 50, 50, 100),
+    ]
+    for n, k_min, num, den in cases:
+        p = Fraction(num, den)
+        exact = sum(comb(n, k) * (p ** k) * ((1 - p) ** (n - k)) for k in range(k_min, n + 1))
+        assert isclose(passes(n, k_min, num / den), float(exact), abs_tol=1e-14), (n, k_min, num, den)

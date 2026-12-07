@@ -143,3 +143,27 @@ def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, c
     report = json.loads(capsys.readouterr().out)
     assert report["conditions"]["empty"]["finished"]["successes"] == 1
     assert "worlds" not in report
+
+
+def test_wilson_and_newcombe_match_newcombe_1998_table_ii():
+    # Source: Newcombe, R. G. (1998), "Interval estimation for the difference between
+    # independent proportions: comparison of eleven methods", Statistics in Medicine
+    # 17(8), 873-890, Table II (56/70 vs 48/80; Method 10 uncorrected hybrid score).
+    w_a = wilson(56, 70)
+    w_b = wilson(48, 80)
+    assert w_a["lower"] == pytest.approx(0.6918, abs=5e-5)
+    assert w_a["upper"] == pytest.approx(0.8770, abs=5e-5)
+    assert w_b["lower"] == pytest.approx(0.4905, abs=5e-5)
+    assert w_b["upper"] == pytest.approx(0.7004, abs=5e-5)
+
+    diff = newcombe(56, 70, 48, 80)
+    assert diff["difference"] == pytest.approx(0.2)
+    assert diff["lower"] == pytest.approx(0.0524, abs=5e-5)
+    assert diff["upper"] == pytest.approx(0.3339, abs=5e-5)
+
+    # Boundary clamping at [-1, 1] for 10/10 vs 0/10.
+    hi = newcombe(10, 10, 0, 10)
+    lo = newcombe(0, 10, 10, 10)
+    assert hi["upper"] == 1.0
+    assert lo["lower"] == -1.0
+    assert hi["lower"] == pytest.approx(-lo["upper"], abs=1e-12)
