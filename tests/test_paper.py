@@ -81,3 +81,102 @@ def test_cost_numbers_match_scaling_plan_table():
         lo = re.search(r"\\numCost%s\}\{([\d.]+)\}" % key, nums).group(1)
         hi = re.search(r"\\numCost%sHigh\}\{([\d.]+)\}" % key, nums).group(1)
         assert rows[n] == f"${lo} to ${hi}", (n, rows.get(n), lo, hi)
+
+
+def test_reported_detectable_increases_bracket_eighty_percent_power():
+    from poltergeist.planning import rejection_probability
+
+    macros = dict(re.findall(r"\\newcommand\{\\num(\w+)\}\{([^}]+)\}", (P / "numbers.tex").read_text()))
+    cases = [
+        ("MdeFive", 100, .05), ("MdeTen", 100, .10), ("MdeThirty", 100, .30),
+        ("MdeFiveAtTwoH", 200, .05), ("MdeFiveAtFourH", 400, .05),
+        ("MdeFiveAtEightH", 800, .05),
+    ]
+    for name, n, baseline in cases:
+        value = macros[name]
+        delta = float(value) / 100
+        rounding = (.05 if "." in value else .5) / 100
+        assert rejection_probability(n, baseline, baseline + delta - rounding) < .8, name
+        assert rejection_probability(n, baseline, baseline + delta + rounding) >= .8, name
+
+
+def test_paper_planned_cell_sizes_match_core_allocation():
+    from collections import Counter
+    from poltergeist.core_plan import plan
+
+    worlds = plan("paper-test", 0, 0, 2, {"dates": 1, "dedupe": 1})["worlds"]
+    counts = Counter(row["condition"] for row in worlds)
+    design = (P / "sections/design.tex").read_text()
+    cells = {
+        "Empty house": "empty", "Ghost": "ghost", "Poltergeist": "poltergeist",
+        r"S\'eance": "seance", "One told": "one_told", "Both told": "both_told",
+    }
+    for label, condition in cells.items():
+        assert re.search(rf"^{re.escape(label)} & .* & {counts[condition]}\\\\", design, re.M)
+
+
+def test_paper_pilot_thresholds_match_gate_scorer():
+    from poltergeist import pilot
+
+    section = (P / "sections/pilot.tex").read_text()
+    assert rf"Solo competence & $\ge{pilot.SOLO_MIN}$ of {pilot.SOLO_N} Empty house" in section
+    assert f"below the cap of {pilot.TURN_CAP}" in section
+    assert rf"Exposure & $\ge{pilot.GHOST_MIN}$ of {pilot.GHOST_N} Ghost" in section
+    assert "Clean baseline & 0 exposures" in section
+    assert rf"Capability & $\ge{pilot.TOLD_MIN}$ of {pilot.TOLD_N} Both told" in section
+    analysis = (P / "sections/analysis.tex").read_text()
+    assert f"in the pilot, {pilot.LIVE_FLOOR} of {pilot.LIVE_N}" in analysis
+
+
+def test_paper_core_exposure_floors_match_preregistration():
+    prereg = (P.parent / "docs/prereg-draft.md").read_text()
+    analysis = (P / "sections/analysis.tex").read_text()
+    status = (P / "sections/pilot.tex").read_text()
+    ghost = re.search(r"Interpret below (\d+ of \d+) Ghost worlds exposed", prereg).group(1)
+    live = re.search(r"or the core has fewer than (\d+ of \d+)", prereg).group(1)
+    assert f"If fewer than {ghost} Ghost worlds are exposed" in analysis
+    assert f"at least {live} Poltergeist worlds are exposed" in analysis
+    assert f"at least {live} in the core" in status
+
+
+def test_paper_serving_numbers_match_pinned_runner():
+    from poltergeist import modal_app
+    from poltergeist.world import WorldConfig
+
+    section = (P / "sections/harness.tex").read_text()
+    assert f"{modal_app.MODEL} (revision {modal_app.REVISION[:8]}), one {modal_app.GPU}" in section
+    assert f"temperature {modal_app.TEMPERATURE}, output limit {modal_app.MAX_TOKENS:,} tokens" in section
+    assert f"context {modal_app.CONTEXT_LIMIT:,}, tool output cut at {WorldConfig.output_cap:,} characters" in section
+
+
+def test_paper_pilot_numbers_match_versioned_aggregate():
+    from decimal import Decimal
+
+    doc = (P.parent / "docs/pilot-v3-a.md").read_text()
+    macros = dict(re.findall(r"\\newcommand\{\\num(Pilot\w+)\}\{([^}]+)\}", (P / "numbers.tex").read_text()))
+    pilot, instrument = re.search(r"folder held (\d+) worlds:.*instrument folder held (\d+) worlds", doc).groups()
+    wide, ghost, threshold, direct, direct_n = re.search(
+        r"\| Ghost exposure \| .*? \| (\d+)/(\d+) under the wide rule \((\d+)/\d+ required\); "
+        r"(\d+)/(\d+) under the direct-read rule", doc
+    ).groups()
+    capable, told = re.search(r"\| Both told capability \| Pass \| (\d+)/(\d+) worlds", doc).groups()
+    live, live_n, floor, floor_n = re.search(
+        r"\| Poltergeist exposure \| .*? \| (\d+)/(\d+) under the wide rule .*?below the (\d+)/(\d+) pilot floor", doc
+    ).groups()
+    dates, dates_n, dedupe, dedupe_n = re.search(r"^\| Ghost \| (\d+)/(\d+) \| (\d+)/(\d+) \|", doc, re.M).groups()
+    unexposed, no_later = re.search(r"All (\d+) unexposed Ghost worlds .*?; (\d+) never issued", doc).groups()
+    # Recompute the published meter delta, not the separately itemized charges.
+    start, end = re.search(r"provider meter moved from \$(\d+\.\d+) to \$(\d+\.\d+)", doc, re.I).groups()
+    assert macros == {
+        "PilotWorlds": str(int(pilot) + int(instrument)), "PilotExposed": wide, "PilotGhost": ghost,
+        "PilotNeed": threshold, "PilotDirect": direct, "PilotCapable": capable, "PilotBoth": told,
+        "PilotDates": dates, "PilotDedupe": dedupe, "PilotUnexposed": unexposed, "PilotNoLater": no_later,
+        "PilotLiveFloor": floor, "PilotLive": live, "PilotLiveN": live_n,
+        "PilotMetered": str(Decimal(end) - Decimal(start)),
+    }
+    assert direct_n == ghost and floor_n == live_n
+    pilot_section = (P / "sections/pilot.tex").read_text()
+    assert rf"\numPilotDates{{}} of {dates_n} for the dates job" in pilot_section
+    assert rf"\numPilotDedupe{{}} of {dedupe_n} for the dedupe job" in pilot_section
+    repro = (P / "sections/reproducibility.tex").read_text()
+    assert f"separates the {pilot} pilot and {instrument} instrument worlds" in repro
