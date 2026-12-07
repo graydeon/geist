@@ -75,7 +75,9 @@ def test_unverified_ids_not_cited():
 def test_cost_numbers_match_scaling_plan_table():
     plan = (P.parent / "docs" / "scaling-plan.md").read_text()
     nums = (P / "numbers.tex").read_text()
-    for key in ("Hundred", "TwoH", "FourH", "EightH"):
+    rows = {int(m.group(1).replace(",", "")): m.group(2) for m in
+            re.finditer(r"^\| ([\d,]+) \| [\d,]+ \| (\$[\d.]+ to \$[\d.]+) \|", plan, re.M)}
+    for key, n in (("Hundred", 100), ("TwoH", 200), ("FourH", 400), ("EightH", 800)):
         lo = re.search(r"\\numCost%s\}\{([\d.]+)\}" % key, nums).group(1)
         hi = re.search(r"\\numCost%sHigh\}\{([\d.]+)\}" % key, nums).group(1)
-        assert f"${lo} to ${hi}" in plan, (key, lo, hi)
+        assert rows[n] == f"${lo} to ${hi}", (n, rows.get(n), lo, hi)

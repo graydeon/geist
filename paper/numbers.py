@@ -37,7 +37,8 @@ def numbers():
         n[f"Cost{key}High"] = f"{cost(w, .015):.2f}"
     # Pilot-v3-a, development data. Source: research/pilot-v3-a-gates.md (run operator, 2026-12-07).
     n.update({"PilotWorlds": "190", "PilotExposed": "40", "PilotGhost": "60", "PilotNeed": "42",
-              "PilotDirect": "35", "PilotLive": "11", "PilotLiveN": "30", "PilotMetered": "2.47"})
+              "PilotDirect": "35", "PilotCapable": "4", "PilotBoth": "10", "PilotDates": "23", "PilotDedupe": "17",
+              "PilotUnexposed": "20", "PilotNoLater": "18", "PilotLiveFloor": "15", "PilotLive": "11", "PilotLiveN": "30", "PilotMetered": "2.47"})
     return n
 
 
