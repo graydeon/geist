@@ -145,7 +145,7 @@ def test_unverified_ids_not_cited():
 
 
 def test_scripted_demo_commands_match_readme():
-    readme = (P.parent / "README.md").read_text()
+    readme = (P / "README.md").read_text()
     repro = (P / "sections/reproducibility.tex").read_text()
     block = re.search(r"```bash\n(python -m poltergeist.planning\n.*?)```", readme, re.S).group(1).strip()
     paper = re.search(
@@ -301,6 +301,11 @@ def test_readme_links_and_commands_resolve():
     for mod in re.findall(r"python -m ([a-zA-Z0-9_.]+)", readme):
         assert importlib.util.find_spec(mod) is not None, mod
     for script in re.findall(r"\bsh ([^\s]+)", readme):
+        assert (root / script).exists(), script
+    build = (P / "README.md").read_text()
+    for mod in re.findall(r"python -m ([a-zA-Z0-9_.]+)", build):
+        assert importlib.util.find_spec(mod) is not None, mod
+    for script in re.findall(r"\bsh ([^\s]+)", build):
         assert (root / script).exists(), script
 
 
