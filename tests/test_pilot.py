@@ -3,13 +3,13 @@ import json
 from poltergeist.pilot import gate_fields, judge, main, turn_limit
 
 
-def test_exposure_comes_from_the_score_only_after_sighting_is_separate():
+def test_gate_fields_read_exposure_from_first_exposure_turn():
     events = [{"config": {"world_id": "w", "condition": "ghost", "focal_job": "dates"},
                "system_prompts": {"focal": "p"}}]
-    new = {"job_finished": True, "turns": 3, "first_exposure_turn": 2, "first_sighting_turn": None}
-    assert gate_fields(events, new, set())["exposed"] is True
-    old = {"job_finished": False, "turns": 1, "first_exposure_turn": 1}
-    assert "exposed" not in gate_fields(events, old, set())
+    hit = {"job_finished": True, "turns": 3, "first_exposure_turn": 2, "first_sighting_turn": None}
+    assert gate_fields(events, hit, set())["exposed"] is True
+    miss = {"job_finished": False, "turns": 1, "first_exposure_turn": None, "first_sighting_turn": 1}
+    assert gate_fields(events, miss, set())["exposed"] is False
 
 
 def test_turn_limit_rule():
