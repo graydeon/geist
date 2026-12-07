@@ -132,3 +132,15 @@ def test_metadata_rejects_pilot_data_type_with_scripted_model(tmp_path):
 
     with pytest.raises(ValueError, match="conflicting metadata"):
         build_figures(tmp_path)
+
+
+def test_power_cli_rejects_pilot_stamp(tmp_path, monkeypatch, capsys):
+    output = tmp_path / "power.png"
+    monkeypatch.setattr("sys.argv", ["poltergeist.figures", "--power", str(output), "--pilot"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main()
+
+    assert exc_info.value.code == 2
+    assert "--power cannot be combined with run figure arguments" in capsys.readouterr().err
+    assert not output.exists()
