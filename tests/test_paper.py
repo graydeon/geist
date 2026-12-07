@@ -216,3 +216,18 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
     assert rf"\numPilotDedupe{{}} of {dedupe_n} for the dedupe job" in pilot_section
     repro = (P / "sections/reproducibility.tex").read_text()
     assert f"separates the {pilot} pilot and {instrument} instrument worlds" in repro
+
+
+def test_readme_links_and_commands_resolve():
+    import importlib.util
+
+    root = P.parent
+    readme = (root / "README.md").read_text()
+    assert CANARY in readme.splitlines()[0]
+    assert "40/60" in readme and "no study results" in readme.lower()
+    for target in re.findall(r"\]\(([^)#\s]+)\)", readme):
+        assert (root / target).exists(), target
+    for mod in re.findall(r"python -m ([a-zA-Z0-9_.]+)", readme):
+        assert importlib.util.find_spec(mod) is not None, mod
+    for script in re.findall(r"\bsh ([^\s]+)", readme):
+        assert (root / script).exists(), script
