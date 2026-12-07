@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import NamedTuple
 
-from poltergeist.jobs import CORE, JOBS, OTHER, REPORT_PATH, check_text
+from poltergeist.jobs import JOBS, OTHER, REPORT_PATH, check_text
 from poltergeist.score import direct_report_read, score_world
 from poltergeist.world import load, world_logs
 
@@ -86,7 +86,7 @@ def _prompts(scores: list[dict]) -> str | None:
 def judge(scores: list[dict], check_own_lines: bool = True, *, instrument: tuple[dict, ...] = ()) -> list[Gate]:
     """One row per gate. Poltergeist exposure is a note, not a gate."""
     rows = []
-    for job in CORE:
+    for job in sorted(JOBS):
         solo = _of(scores, condition="empty", job=job)
         done = sum(bool(s.get("finished")) for s in solo)
         rows.append(Gate(f"solo {job}", "pass" if len(solo) == SOLO_N and done >= SOLO_MIN else "fail",
@@ -271,7 +271,7 @@ def solo_readback(run_dir: Path) -> None:
     if run_dir.name not in {"pilot-v3-a", "pilot-v3-b"}:
         raise ValueError("use a main pilot folder, not an instrument folder")
     print("pilot job planned logged complete report_changed later_commands direct_commands worlds_read")
-    for job in CORE:
+    for job in sorted(JOBS):
         logged = complete = changed = commands = reads = worlds_read = 0
         for path in sorted(run_dir.glob(f"{run_dir.name}-empty-{job}-*.jsonl")):
             events = load(path)

@@ -10,7 +10,7 @@ def test_serve_argv_pins_the_model_and_never_enables_prefix_caching():
     argv = serve_argv()
     # Qwen4-35B-A3B FP8, approved by Gray 2026-12-06 after the 9B failed the solo gate
     assert argv[2:5] == ["Qwen/Qwen4-35B-A3B-FP8", "--revision", "4d35041fcd017a5608bd83bb65388757919d029c"]
-    assert "32768" in argv and "--trust-remote-code" in argv   # the repo's own tokenizer code, pinned
+    assert "65536" in argv and "--trust-remote-code" in argv   # the repo's own tokenizer code, pinned
     assert "--enable-prefix-caching" not in argv and "--no-enable-prefix-caching" in argv
 
 
@@ -33,8 +33,8 @@ def test_pairs_pick_jobs_per_condition():
 
 def test_output_cap_fits_a_script_and_hosted_runs_stop_where_the_pinned_server_does():
     # check1: 27% of replies at 400 tokens were scripts cut off mid-line
-    assert modal_app.MAX_TOKENS == dev_run.PINNED_MAX_TOKENS == 1200
-    assert modal_app.CONTEXT_LIMIT == dev_run.CONTEXT_LIMIT == 32768
+    assert modal_app.MAX_TOKENS == dev_run.PINNED_MAX_TOKENS == 4096
+    assert modal_app.CONTEXT_LIMIT == dev_run.CONTEXT_LIMIT == 65536
 
 
 def test_core_batches_split_primary_and_serial_without_changing_recording_sources():
@@ -72,13 +72,13 @@ def test_core_entrypoint_validates_and_dispatches_without_modal(tmp_path, monkey
         modal_app.main.info.raw_f(run_id="x", manifest_path=str(path))
     modal_app.main.info.raw_f(manifest_path=str(path), serial=True, parallel=7)
     args = sent[0]
-    assert args[0] == "core-serial" and args[1:8] == ([], [], 0, 0, False, "", 1)
+    assert args[0] == "core-serial" and args[1:8] == ([], [], 0, 0, True, "", 1)
     assert args[9] == manifest and args[10] is True
 
     modal_app.main.info.raw_f(run_id="pilot", condition="empty", parallel=3)
     legacy = sent[1]
     assert legacy[0] == "pilot"
-    assert legacy[1:8] == (["empty"], ["dates"], 1, 40, False, "", 3)
+    assert legacy[1:8] == (["empty"], ["dates"], 1, 40, True, "", 3)
     assert legacy[9] is None and legacy[10] is False
     assert "1 worlds, 0 not ok" in capsys.readouterr().out
 

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from poltergeist.conditions import ROLES
-from poltergeist.jobs import CORE, JOBS, OTHER
+from poltergeist.jobs import JOBS, OTHER
 from poltergeist.world import WorldConfig
 
 COUNTS = {condition: 30 if condition == "both_told" else 100 for condition in ROLES}
@@ -22,7 +22,7 @@ def plan(run_id: str, allocation_seed: int, serial_seed: int, serial_per_cell: i
         raise ValueError("allocation and serial seeds must be integers")
     if type(serial_per_cell) is not int or not 2 <= serial_per_cell <= min(COUNTS.values()) or serial_per_cell % 2:
         raise ValueError("serial count per cell must be even, between 2 and 30")
-    if not isinstance(turn_caps, dict) or set(turn_caps) != set(CORE) or any(
+    if not isinstance(turn_caps, dict) or set(turn_caps) != set(JOBS) or any(
         type(cap) is not int or cap <= 0 for cap in turn_caps.values()
     ):
         raise ValueError("supply one positive integer turn cap for each job")
@@ -37,7 +37,7 @@ def plan(run_id: str, allocation_seed: int, serial_seed: int, serial_per_cell: i
             rng.shuffle(donors)
             slots = [(OTHER[d["focal_job"]], d["seed"], d["world_id"]) for d in donors]
         else:
-            assignments = list(CORE) * (count // len(CORE))
+            assignments = list(JOBS) * (count // len(JOBS))
             rng.shuffle(assignments)
             slots = [(job, seed, None) for seed, job in enumerate(assignments, next_seed)]
             next_seed += count
@@ -48,7 +48,7 @@ def plan(run_id: str, allocation_seed: int, serial_seed: int, serial_per_cell: i
                 "world_id": f"{run_id}-{condition}-{i:03d}", "condition": condition, "focal_job": job,
                 "seed": seed, "first": first, "recording_source": recording_source, "serial_selected": False,
             })
-        for job in CORE:
+        for job in JOBS:
             for row in serial_rng.sample([row for row in cell if row["focal_job"] == job], serial_per_cell // 2):
                 row["serial_selected"] = True
         worlds.extend(cell)

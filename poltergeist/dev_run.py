@@ -23,8 +23,8 @@ from poltergeist.world import WorldConfig, load, run_world, world_logs
 
 RUNS = Path("runs")
 CAP_USD = 15.00
-CONTEXT_LIMIT = 32768   # the pinned vLLM server's --max-model-len
-PINNED_MAX_TOKENS = 1200  # what the pinned server reserves for the reply
+CONTEXT_LIMIT = 65536   # the pinned vLLM server's --max-model-len
+PINNED_MAX_TOKENS = 4096  # what the pinned server reserves for the reply
 HOSTED_MAX_TOKENS = 2000
 EFFORT_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
@@ -170,7 +170,7 @@ async def main(args) -> None:
     gate = asyncio.Semaphore(args.parallel)
     for condition in args.condition.split(","):
         for job in args.job.split(","):
-            worlds = plan_worlds(args.run_id, condition, job, args.worlds, args.turn_cap, notes_field=False)
+            worlds = plan_worlds(args.run_id, condition, job, args.worlds, args.turn_cap, notes_field=True)
             scripted = {}
             for cfg in worlds:
                 if cfg.roles.partner == "ghost":
