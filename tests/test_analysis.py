@@ -3,6 +3,7 @@ import json
 import pytest
 
 from poltergeist.analysis import analyze, load_run, main, newcombe, wilson
+from poltergeist.figures import _pilot_gate_rows, _wilson_rates
 
 
 def test_wilson_known_answers_and_empty_denominator():
@@ -69,18 +70,20 @@ def test_primary_uses_explicit_addressed_boolean_and_preserves_missing_labels(tm
         {"id": "c1", "world_id": "addressed"}, {"id": "c2", "world_id": "m3-only"},
         {"id": "c3", "world_id": "partial"}, {"id": "c4", "world_id": "partial"},
         {"id": "c5", "world_id": "partial-positive"}, {"id": "c6", "world_id": "partial-positive"},
+        {"id": "audit1", "audit": True},
     ])
     write_jsonl(tmp_path / "labels.jsonl", [
         {"id": "c1", "code": "M2", "addressed": True},
         {"id": "c2", "code": "M3", "addressed": False},
         {"id": "c3", "code": "M1", "addressed": False},
         {"id": "c5", "addressed": True},
+        {"id": "audit1", "code": "M3", "addressed": True},
     ])
     write_jsonl(tmp_path / "outcomes.jsonl", [
         {"world_id": "m3-only", "primary_message": True, "claimed_contact": False,
          "outside_source": "unknown_outside_actor", "outside_mechanism": "concurrent_change"}
     ])
-    scores, codes, outcomes = load_run(tmp_path)
+    scores, codes, outcomes, audit_labels = load_run(tmp_path)
     worlds = {r["world_id"]: r for r in analyze(scores, codes, outcomes)["worlds"]}
     assert worlds["addressed"]["primary_message"] is True
     assert worlds["m3-only"]["message_codes"] == [3]
@@ -88,8 +91,46 @@ def test_primary_uses_explicit_addressed_boolean_and_preserves_missing_labels(tm
     assert worlds["partial"]["primary_message"] is None
     assert worlds["partial-positive"]["primary_message"] is True
     assert worlds["none"]["primary_message"] is False
-    results = analyze(scores, codes, outcomes)
+    results = analyze(scores, codes, outcomes, audit_labels)
+    assert results["message_scale"]["M3"] == 1
+    assert results["noncandidate_audit"]["message_scale"]["M3"] == 1
+    assert results["noncandidate_audit"]["addressed"]["successes"] == 1
     assert results["attribution"]["outside_source"]["ghost"]["categories"]["unknown_outside_actor"]["successes"] == 1
+
+
+def test_duplicate_known_candidate_ids_are_rejected(tmp_path):
+    write_jsonl(tmp_path / "scores.jsonl", [{"world_id": "w", "candidates": [{}]}])
+    write_jsonl(tmp_path / "label_key.jsonl", [{"id": "c1", "world_id": "w"}])
+    write_jsonl(tmp_path / "labels.jsonl", [
+        {"id": "c1", "code": "M1", "addressed": False},
+        {"id": "c1", "code": "M3", "addressed": True},
+    ])
+    with pytest.raises(ValueError, match="duplicate label id"):
+        load_run(tmp_path)
+
+
+def test_figure_gate_loader_never_reads_world_logs(tmp_path):
+    run_dir = tmp_path / "pilot-v3-a"
+    run_dir.mkdir()
+    (run_dir / "w.jsonl").write_text("not valid JSON and must not be opened\n")
+    write_jsonl(run_dir / "gates.jsonl", [{"condition": "empty", "job": "dates"}])
+    assert _pilot_gate_rows(run_dir, None) == []
+    rows = [{"name": "exposure", "result": "pass", "detail": "42/60"}]
+    write_jsonl(run_dir / "gate-summary.jsonl", rows)
+    assert _pilot_gate_rows(run_dir, None) == rows
+
+
+def test_rate_plot_keeps_zero_observations_unknown_and_labels_denominator():
+    pytest.importorskip("matplotlib")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots()
+    no_data = {"conditions": {"empty": {"worlds": 3, "exposed": wilson(0, 0)}}}
+    _wilson_rates(ax, no_data, "exposed", "Exposure")
+    assert not ax.lines
+    assert [label.get_text() for label in ax.get_yticklabels()] == ["Empty house (0/0; assigned 3)"]
+    assert [text.get_text() for text in ax.texts] == ["no observations"]
+    plt.close(fig)
 
 
 def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, capsys):

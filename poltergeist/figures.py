@@ -39,15 +39,20 @@ def _save(fig, path: Path, scripted: bool) -> None:
 
 def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
     names = [c for c in CONDITIONS if c in summary["conditions"]]
-    ys, low, high = [], [], []
-    for name in names:
-        ci = summary["conditions"][name][field]
-        ys.append(ci["rate"] if ci["rate"] is not None else 0)
-        low.append((ci["rate"] - ci["lower"]) if ci["rate"] is not None else 0)
-        high.append((ci["upper"] - ci["rate"]) if ci["rate"] is not None else 0)
     ypos = list(range(len(names)))
-    ax.errorbar(ys, ypos, xerr=[low, high], fmt="o", capsize=3, color="#214f65")
-    ax.set_yticks(ypos, [f"{LABELS[n]} (n={summary['conditions'][n]['worlds']})" for n in names])
+    ticklabels = []
+    for name, y in zip(names, ypos):
+        ci = summary["conditions"][name][field]
+        assigned = summary["conditions"][name]["worlds"]
+        ticklabels.append(f"{LABELS[name]} ({ci['successes']}/{ci['total']}; assigned {assigned})")
+        if ci["rate"] is None:
+            ax.text(0.02, y, "no observations", transform=ax.get_yaxis_transform(),
+                    va="center", fontsize=8, color="#666")
+            continue
+        ax.errorbar(ci["rate"], y,
+                    xerr=[[ci["rate"] - ci["lower"]], [ci["upper"] - ci["rate"]]],
+                    fmt="o", capsize=3, color="#214f65")
+    ax.set_yticks(ypos, ticklabels)
     ax.set_xlim(-0.03, 1.03)
     ax.set_xlabel("Share of assigned worlds")
     ax.set_title(title)
@@ -57,31 +62,13 @@ def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
 def _pilot_gate_rows(run_dir: Path, supplied: list | None) -> list:
     if supplied is not None:
         return supplied
-    path = run_dir / "gates.jsonl"
-    if path.exists():
-        gate_rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-        if gate_rows and all("name" in row and "result" in row for row in gate_rows):
-            return gate_rows
-        from poltergeist.pilot import judge, resolve_check
-        return [{"name": gate.name, "result": gate.result, "detail": gate.detail}
-                for gate in judge(gate_rows, resolve_check(gate_rows))]
-    meta = run_dir / "meta.json"
-    if meta.exists() and json.loads(meta.read_text()).get("model") == "scripted":
-        return []
-    if not run_dir.name.startswith("pilot-"):
-        return []
-    # Pilot folders have world logs rather than a saved gate summary.
-    from poltergeist.pilot import focal_messages, gate_fields, judge, resolve_check
-    from poltergeist.score import score_world
-    from poltergeist.world import load, world_logs
-    messages = focal_messages(run_dir)
-    gate_scores = []
-    for path in world_logs(run_dir):
-        events = load(path)
-        gate_scores.append(gate_fields(events, score_world(events), messages))
-    if gate_scores:
-        return [{"name": gate.name, "result": gate.result, "detail": gate.detail}
-                for gate in judge(gate_scores, resolve_check(gate_scores))]
+    for filename in ("gate-summary.jsonl", "gates.jsonl"):
+        path = run_dir / filename
+        if not path.exists():
+            continue
+        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        if rows and all("name" in row and "result" in row for row in rows):
+            return rows
     return []
 
 
@@ -98,8 +85,8 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     run_dir = Path(run_dir)
     out_dir = Path(out_dir) if out_dir else run_dir / "figures"
     out_dir.mkdir(parents=True, exist_ok=True)
-    scores, message_codes, outcomes = load_run(run_dir)
-    summary = analyze(scores, message_codes, outcomes)
+    scores, message_codes, outcomes, audit_labels = load_run(run_dir)
+    summary = analyze(scores, message_codes, outcomes, audit_labels)
     mark_scripted = _scripted(run_dir, scripted)
     written = []
 
