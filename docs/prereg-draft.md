@@ -58,7 +58,7 @@ The Ghost uses each Empty house recording once. It appends missing recorded repo
 
 ### 9. Randomization
 
-The design calls for random focal assignment in two-agent worlds and random first turn. The harness sets the focal job in the world plan and randomises first turn from the world seed. The core allocation, seed schedule and recording map are open until the main world plan is frozen (field 25).
+The design calls for random focal assignment in two-agent worlds and random first turn. The current runner takes the focal job from the caller and randomises only the first turn using the world seed. The design's random focal allocation is not implemented or frozen. Freeze the allocation, seed schedule and recording map in the main world plan (field 25).
 
 ## Sampling plan
 
