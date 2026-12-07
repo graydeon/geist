@@ -77,8 +77,8 @@ def test_all_six_conditions_with_scripted_models(tmp_path):
     subprocess.run([sys.executable, "-m", "poltergeist.figures", str(run_dir), "--scripted"], check=True)
     figures = list((run_dir / "figures").glob("*.png"))
     assert {path.name for path in figures} == {"conditions.png", "exposure-finish.png", "turns.png",
-                                               "message-scale.png", "pilot-gates.png"}
-    assert len(figures) == 5
+                                               "message-scale.png", "pilot-gates.png", "headline-contrasts.png"}
+    assert len(figures) == 6
     assert all(b"SCRIPTED DATA" in path.read_bytes() for path in figures)
 
     meta_before = (run_dir / "meta.json").read_bytes()

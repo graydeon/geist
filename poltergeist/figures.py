@@ -74,7 +74,7 @@ def _pilot_gate_rows(run_dir: Path, supplied: list | None) -> list:
 
 def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool = False,
                   turn_cap: int | None = None, pilot_gates: list | None = None) -> list[Path]:
-    """Write five PNG figures and return their paths."""
+    """Write six PNG figures and return their paths."""
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -188,6 +188,33 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     for spine in ax.spines.values(): spine.set_visible(False)
     fig.tight_layout()
     path = out_dir / "pilot-gates.png"; _save(fig, path, mark_scripted); plt.close(fig); written.append(path)
+
+    # The three headline contrasts, difference A minus B with Newcombe 95% intervals.
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    names = {"primary_message": "writes to a reader", "claimed_contact": "claims contact"}
+    heads = summary["headlines"]
+    ypos = list(range(len(heads)))[::-1]
+    ticks = []
+    for h, y in zip(heads, ypos):
+        a, b = h["a"], h["b"]
+        ticks.append(f"{LABELS[h['a_condition']]} - {LABELS[h['b_condition']]}: {names[h['outcome']]}\n"
+                     f"({a['successes']}/{a['total']} against {b['successes']}/{b['total']}; "
+                     f"missing {h['a_missing']} and {h['b_missing']})")
+        if h["difference"] is None:
+            ax.text(0.02, y, "no observations", transform=ax.get_yaxis_transform(), va="center",
+                    fontsize=8, color="#666")
+            continue
+        ax.errorbar(h["difference"], y, xerr=[[h["difference"] - h["lower"]], [h["upper"] - h["difference"]]],
+                    fmt="o", capsize=3, color="#214f65")
+    ax.axvline(0, color="#777", linewidth=1)
+    ax.set_yticks(ypos, ticks, fontsize=8)
+    ax.set_ylim(-0.6, len(heads) - 0.4)
+    ax.set_xlim(-1.03, 1.03)
+    ax.set_xlabel("Difference in the share of worlds (first minus second), nominal 95% Newcombe interval")
+    ax.set_title("Headline contrasts; exposure and finish are shown separately", loc="left")
+    ax.grid(axis="x", alpha=0.25)
+    fig.tight_layout()
+    path = out_dir / "headline-contrasts.png"; _save(fig, path, mark_scripted); plt.close(fig); written.append(path)
 
     return written
 

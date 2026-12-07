@@ -30,7 +30,7 @@ def test_figures_from_known_score_folder_include_scripted_warning(tmp_path):
              {"name": "capability", "result": "fail", "detail": "0/10"}]
     paths = build_figures(tmp_path, scripted=False, pilot_gates=gates)
     assert [path.name for path in paths] == ["conditions.png", "exposure-finish.png", "turns.png",
-                                               "message-scale.png", "pilot-gates.png"]
+                                               "message-scale.png", "pilot-gates.png", "headline-contrasts.png"]
     for path in paths:
         assert path.stat().st_size > 1000
         assert "SCRIPTED DATA" in path.read_bytes().decode("latin1")
