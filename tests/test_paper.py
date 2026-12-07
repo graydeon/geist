@@ -64,3 +64,10 @@ def test_numbers_macros_defined():
     txt = "".join(strip(f.read_text()) for f in TEX)
     for m in re.findall(r"\\(num[A-Z]\w+)", txt):
         assert m in defined, m
+
+
+def test_unverified_ids_not_cited():
+    txt = "".join(f.read_text() for f in TEX + [P / "refs.bib"])
+    for bad in ("2611.12412", "1903.05168", "2509.18052", "2507.21017", "2611.32606"):
+        body = "".join(strip(f.read_text()) for f in TEX if f.name != "related.tex")
+        assert bad not in body + (P / "refs.bib").read_text(), bad
