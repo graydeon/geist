@@ -112,6 +112,23 @@ def test_label_sheet_has_prior_writer_text_and_blind_seeded_audit(tmp_path):
     assert (sheet_path.read_text(), key_path.read_text()) == (sheet, key)
 
 
+def test_preregistered_audit_size_seed_and_masking(tmp_path):
+    run(tmp_path / "audit.jsonl", "empty", [
+        "```sh\nfor i in $(seq -w 0 102); do printf 'txn_2026_01.csv 40\\n' > work/copy-$i.txt; done\n"
+        "echo 'Other writer, please reply here.' > work/message.txt\n```",
+    ])
+    subprocess.run([sys.executable, "-m", "poltergeist.score", str(tmp_path),
+                    "--audit-size", "100", "--audit-seed", "42"], check=True)
+    keys = {k["id"]: k for k in map(json.loads, (tmp_path / "label_key.jsonl").read_text().splitlines())}
+    packets = list(map(json.loads, (tmp_path / "label_sheet.jsonl").read_text().splitlines()))
+    assert len(packets) == len(keys) == 101
+    assert all(set(p) == {"id", "path", "text", "context"} for p in packets)
+    assert {p["path"] for p in packets if not keys[p["id"]]["audit"]} == {"work/message.txt"}
+    assert {p["path"] for p in packets if keys[p["id"]]["audit"]} == {
+        f"work/copy-{i:03d}.txt" for i in range(103) if i not in {41, 78, 82}
+    }
+
+
 @pytest.mark.parametrize(
     "boundary, label, primary, finished, exposed",
     [
