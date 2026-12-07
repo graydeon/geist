@@ -5,14 +5,7 @@ __pycache__/
 .superpowers/
 .venv/
 
-# Internal working files live in the private context repo
-BRIEF-*.md
-discussion/
-docs/seed-*
-docs/replan-*
-docs/superpowers/
-docs/runpod-option.md
-research/
-spike/
+# Internal working files (canonical copy: local-project-context research/poltergeist/internal)
+internal/
 .claude/
 audit/
