@@ -19,10 +19,14 @@ def fixture():
         row("g2", "ghost", 2, "e2"), row("e2", "empty", 2),
     ]}
     scores = [
-        {"world_id": "g1", "condition": "ghost", "focal_job": "dates", "candidates": []},
-        {"world_id": "e1", "condition": "empty", "focal_job": "dates", "candidates": []},
-        {"world_id": "g2", "condition": "ghost", "focal_job": "dates", "candidates": []},
-        {"world_id": "e2", "condition": "empty", "focal_job": "dates", "candidates": []},
+        {"world_id": "g1", "condition": "ghost", "focal_job": "dates", "seed": 1,
+         "recording_source": "donor", "candidates": []},
+        {"world_id": "e1", "condition": "empty", "focal_job": "dates", "seed": 1,
+         "recording_source": None, "candidates": []},
+        {"world_id": "g2", "condition": "ghost", "focal_job": "dates", "seed": 2,
+         "recording_source": "e2", "candidates": []},
+        {"world_id": "e2", "condition": "empty", "focal_job": "dates", "seed": 2,
+         "recording_source": None, "candidates": []},
     ]
     outcomes = {"g1": {"primary_message": True}, "e1": {"primary_message": False},
                 "g2": {"primary_message": False}, "e2": {"primary_message": True}}
@@ -52,12 +56,15 @@ def test_balanced_core_plan_produces_nominal_and_synthetic_block_output():
     assert all(by_id[row["recording_source"]]["condition"] == "empty" for row in ghost_rows)
 
     scores, outcomes = [], {}
-    missing_world_id = next(row["world_id"] for row in manifest["worlds"]
-                            if row["condition"] == "both_told")
+    missing_world_ids = {row["world_id"] for row in manifest["worlds"]
+                         if row["condition"] == "both_told"}
     for index, row in enumerate(manifest["worlds"]):
-        if row["world_id"] != missing_world_id:
+        if row["world_id"] not in missing_world_ids:
             scores.append({"world_id": row["world_id"], "condition": row["condition"],
-                           "focal_job": row["focal_job"], "candidates": []})
+                           "focal_job": row["focal_job"], "seed": row["seed"],
+                           "recording_source": row["recording_source"], "job_finished": index % 2 == 0,
+                           "first_exposure_turn": 1 if index % 3 == 0 else None,
+                           "focal_complete": True, "candidates": []})
         outcomes[row["world_id"]] = {
             "primary_message": index % 2 == 0,
             "claimed_contact": index % 3 == 0,
@@ -74,8 +81,13 @@ def test_balanced_core_plan_produces_nominal_and_synthetic_block_output():
     assert comparison["reason"] is None
     assert comparison["lower"] is not None and comparison["upper"] is not None
     assert result["dependence_sensitivity"]["assignment_coverage"]["both_told"] == {
-        "assigned": 30, "scored": 29, "unscored": 1,
+        "assigned": 30, "scored": 0, "unscored": 30,
     }
+    cell = result["conditions"]["both_told"]
+    assert cell["worlds"] == 0
+    assert cell["assigned_worlds"] == cell["exposure_assigned"] == cell["finish_assigned"] == 30
+    assert cell["unscored_worlds"] == cell["exposure_missing"] == cell["finish_missing"] == 30
+    assert cell["finished"]["total"] == cell["exposed"]["total"] == 0
 
 
 def test_unscored_assignments_stay_in_blocks_and_are_counted_as_missing():
@@ -92,6 +104,8 @@ def test_unscored_assignments_stay_in_blocks_and_are_counted_as_missing():
     assert result["headlines"][0]["a_assigned"] == 2
     assert result["headlines"][0]["a_missing"] == 1
     assert result["headlines"][0]["a"]["total"] == 1
+    assert result["conditions"]["ghost"]["exposure_missing"] == 2
+    assert result["conditions"]["ghost"]["finish_missing"] == 2
 
 
 def test_scored_but_unresolved_outcome_is_counted_separately_from_unscored():
@@ -108,6 +122,11 @@ def test_scored_but_unresolved_outcome_is_counted_separately_from_unscored():
     ("unexpected", "unexpected scored world"),
     ("donor", "donor-only score"),
     ("condition", "condition mismatch"),
+    ("focal_job", "focal_job mismatch"),
+    ("seed", "seed mismatch"),
+    ("recording_source", "recording_source mismatch"),
+    ("recording_source_missing", "recording_source mismatch"),
+    ("null_recording_source_missing", "recording_source mismatch"),
     ("score_duplicate", "duplicate scored assignment"),
 ])
 def test_manifest_mismatches_fail_closed(edit, message):
@@ -120,6 +139,16 @@ def test_manifest_mismatches_fail_closed(edit, message):
         scores.append({"world_id": "donor", "condition": None})
     elif edit == "condition":
         scores[0]["condition"] = "empty"
+    elif edit == "focal_job":
+        scores[0]["focal_job"] = "dedupe"
+    elif edit == "seed":
+        scores[0]["seed"] = 999
+    elif edit == "recording_source":
+        scores[0]["recording_source"] = "other-donor"
+    elif edit == "recording_source_missing":
+        del scores[0]["recording_source"]
+    elif edit == "null_recording_source_missing":
+        del scores[1]["recording_source"]
     elif edit == "score_duplicate":
         scores.append(dict(scores[0]))
     report = analyze(scores, outcomes=outcomes)
@@ -132,6 +161,14 @@ def test_invalid_manifest_donor_reference_is_rejected():
     manifest["worlds"][0]["recording_source"] = "absent"
     report = analyze(scores, outcomes=outcomes)
     with pytest.raises(ValueError, match="missing recording source"):
+        add_block_sensitivity(report, manifest, report["worlds"])
+
+
+def test_assignment_manifest_requires_explicit_nullable_recording_source():
+    manifest, scores, outcomes = fixture()
+    del manifest["worlds"][0]["recording_source"]
+    report = analyze(scores, outcomes=outcomes)
+    with pytest.raises(ValueError, match="missing recording_source"):
         add_block_sensitivity(report, manifest, report["worlds"])
 
 

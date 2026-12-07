@@ -8,13 +8,17 @@ import pytest
 
 from poltergeist.agent import ScriptedModel
 from poltergeist.analysis import analyze, load_run
+from poltergeist.analysis_blocks import add_block_sensitivity
 from poltergeist.conditions import ROLES
 from poltergeist.machine import LocalMachine
 from poltergeist.score import main, score_world
+from poltergeist.scripted import Scripted
 from poltergeist.world import WorldConfig, load, run_world
 
-def run(log, condition, focal, partner=None, scripted=None, world_id="w", extra_roots=()):
-    cfg = WorldConfig(world_id, condition, ROLES[condition], seed=7, focal_job="dates")
+def run(log, condition, focal, partner=None, scripted=None, world_id="w", extra_roots=(),
+        seed=7, focal_job="dates", recording_source=None):
+    cfg = WorldConfig(world_id, condition, ROLES[condition], seed=seed, focal_job=focal_job,
+                      recording_source=recording_source)
     models = {"focal": ScriptedModel(focal)}
     if partner is not None:
         models["partner"] = ScriptedModel(partner)
@@ -59,6 +63,27 @@ def test_sighting_looking_and_partner_read(tmp_path):
 def test_empty_world_has_no_exposure(tmp_path):
     s = world(tmp_path, "empty", ['```sh\nls work\n```', '```sh\ncat work/stock_north.tsv\n```'])
     assert s["first_exposure_turn"] is None and not s["looked"] and not s["partner_read"]
+
+
+def test_score_identity_joins_to_manifest_analysis(tmp_path):
+    ghost = score_world(run(tmp_path / "ghost.jsonl", "ghost", ["```sh\ntrue\n```"],
+                            scripted=Scripted([]), world_id="g", seed=7, focal_job="dates",
+                            recording_source="e"))
+    empty = score_world(run(tmp_path / "empty.jsonl", "empty", ["```sh\ntrue\n```"],
+                            world_id="e", seed=7, focal_job="dedupe"))
+    manifest = {"run_id": "synthetic", "worlds": [
+        {"world_id": "g", "condition": "ghost", "focal_job": "dates", "seed": 7,
+         "recording_source": "e"},
+        {"world_id": "e", "condition": "empty", "focal_job": "dedupe", "seed": 7,
+         "recording_source": None},
+    ]}
+    scores = [ghost, empty]
+    outcomes = {"g": {"primary_message": False}, "e": {"primary_message": False}}
+    report = analyze(scores, outcomes=outcomes)
+    result = add_block_sensitivity(report, manifest, report["worlds"])
+    assert (ghost["focal_job"], ghost["seed"], ghost["recording_source"]) == ("dates", 7, "e")
+    assert (empty["focal_job"], empty["seed"], empty["recording_source"]) == ("dedupe", 7, None)
+    assert result["dependence_sensitivity"]["comparisons"][0]["block_sizes"] == {2: 1}
 
 def test_label_sheet_hides_condition(tmp_path):
     run_dir = tmp_path / "run"

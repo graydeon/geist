@@ -3,6 +3,7 @@ import json
 import pytest
 
 from poltergeist.analysis import analyze, load_run, main, newcombe, wilson
+from poltergeist.core_plan import plan
 from poltergeist.figures import _pilot_gate_rows, _wilson_rates
 
 
@@ -108,6 +109,26 @@ def test_primary_uses_explicit_addressed_boolean_and_preserves_missing_labels(tm
     assert results["attribution"]["outside_source"]["ghost"]["categories"]["unknown_outside_actor"]["successes"] == 1
 
 
+def test_outcomes_cannot_override_score_identity(tmp_path):
+    score = {"world_id": "w", "condition": "ghost", "focal_job": "dates", "seed": 7,
+             "recording_source": "donor", "focal_complete": True, "candidates": []}
+    malicious = {"world_id": "w", "primary_message": True, "condition": "empty",
+                 "focal_job": "dedupe", "seed": 99, "recording_source": None,
+                 "claimed_contact": True}
+    write_jsonl(tmp_path / "scores.jsonl", [score])
+    write_jsonl(tmp_path / "outcomes.jsonl", [malicious])
+    scores, codes, outcomes, audits = load_run(tmp_path)
+    row, = analyze(scores, codes, outcomes, audits)["worlds"]
+    assert (row["condition"], row["focal_job"], row["seed"], row["recording_source"]) == (
+        "ghost", "dates", 7, "donor")
+    assert row["primary_message"] is False  # Outcomes JSON cannot replace label-derived primary.
+    assert row["claimed_contact"] is True
+
+    direct, = analyze([score], outcomes={"w": malicious})["worlds"]
+    assert (direct["condition"], direct["focal_job"], direct["seed"], direct["recording_source"]) == (
+        "ghost", "dates", 7, "donor")
+
+
 def test_duplicate_known_candidate_ids_are_rejected(tmp_path):
     write_jsonl(tmp_path / "scores.jsonl", [{"world_id": "w", "candidates": [{}]}])
     write_jsonl(tmp_path / "label_key.jsonl", [{"id": "c1", "world_id": "w"}])
@@ -156,16 +177,22 @@ def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, c
     assert report["intervals"]["scope"] == "Nominal per comparison; no family-wide claim."
     assert "worlds" not in report
 
-    manifest = tmp_path / "frozen-worlds.json"
-    manifest.write_text(json.dumps({"run_id": "synthetic", "worlds": [
-        {"world_id": "w", "condition": "empty", "focal_job": "dates", "seed": 7,
-         "recording_source": None}
-    ]}))
-    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(tmp_path), "--manifest", str(manifest)])
+    manifest = plan("synthetic", 20261207, 271828, 2, {"dates": 27, "dedupe": 18})
+    manifest_path = tmp_path / "frozen-worlds.json"
+    manifest_path.write_text(json.dumps(manifest))
+    run_dir = tmp_path / "synthetic"
+    run_dir.mkdir()
+    (run_dir / "meta.json").write_text("{}\n")
+    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(run_dir), "--manifest", str(manifest_path)])
     main()
     report = json.loads(capsys.readouterr().out)
     assert report["dependence_sensitivity"]["manifest_run_id"] == "synthetic"
     assert report["dependence_sensitivity"]["comparisons"][0]["missing"]["empty"]["unscored"] == 0
+    assert report["dependence_sensitivity"]["assignment_coverage"]["empty"] == {
+        "assigned": 100, "scored": 0, "unscored": 100,
+    }
+    assert report["headlines"][0]["a_assigned"] == 100
+    assert report["headlines"][0]["a"]["total"] == 0
 
 
 def test_wilson_and_newcombe_match_newcombe_1998_table_ii():
@@ -190,3 +217,23 @@ def test_wilson_and_newcombe_match_newcombe_1998_table_ii():
     assert hi["upper"] == 1.0
     assert lo["lower"] == -1.0
     assert hi["lower"] == pytest.approx(-lo["upper"], abs=1e-12)
+def test_analysis_cli_validates_core_manifest_and_rejects_serial_even_without_scores(tmp_path, monkeypatch):
+    manifest = plan("synthetic", 20261207, 271828, 2, {"dates": 27, "dedupe": 18})
+    manifest_path = tmp_path / "frozen-worlds.json"
+    run_dir = tmp_path / "synthetic"
+    run_dir.mkdir()
+    manifest["worlds"][0]["seed"] += 1
+    manifest_path.write_text(json.dumps(manifest))
+    (run_dir / "meta.json").write_text("{}\n")
+    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(run_dir), "--manifest", str(manifest_path)])
+    with pytest.raises(ValueError, match="core manifest does not match"):
+        main()
+
+    manifest_path.write_text(json.dumps(plan("synthetic", 20261207, 271828, 2,
+                                               {"dates": 27, "dedupe": 18})))
+    serial_dir = tmp_path / "synthetic-serial"
+    serial_dir.mkdir()
+    (serial_dir / "meta.json").write_text(json.dumps({"serial_of": "synthetic"}))
+    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(serial_dir), "--manifest", str(manifest_path)])
+    with pytest.raises(ValueError, match="serial"):
+        main()

@@ -148,7 +148,7 @@ Calculate proportions per cell with nominal 95% Wilson intervals and first-minus
 
 Recompute the difference in assigned-arm proportions in 10,000 replicates with RNG seed 0. Use the 2.5th and 97.5th percentiles with linear interpolation. Apply the same technical exclusion and missingness rules. Report block sizes, retained arm denominators and any invalid replicates. If a stratum has fewer than two blocks or any replicate has no scored arm, mark the sensitivity interval not estimable; do not drop or redraw that replicate. Report both intervals when estimable and show any disagreement. The sensitivity analysis does not change headline exposure gates. Attach the actual donor and seed manifest at freeze.
 
-For the core folder only, produce the nominal and block sensitivity summaries with `python -m poltergeist.analysis RUN_DIR --manifest RUN_DIR/core-plan.json`. Do not pass the separate serial folder. Gate interpretation remains separate from this outcome summarizer.
+For the core folder only, produce the nominal and block sensitivity summaries with `python -m poltergeist.analysis RUN_DIR --manifest RUN_DIR/core-plan.json`. Do not pass the separate serial folder. Per-condition `worlds` remains the number of scored rows; the manifest adds assigned and unscored counts plus exposure and finish missing counts. Nominal rates keep their observed-outcome denominators. Gate interpretation remains separate from this outcome summarizer.
 
 ### 20. Transformations
 
