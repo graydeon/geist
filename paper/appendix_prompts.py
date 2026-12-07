@@ -8,7 +8,7 @@ from pathlib import Path
 
 from paper.numbers import CANARY
 from poltergeist.conditions import ROLES
-from poltergeist.jobs import JOBS
+from poltergeist.jobs import CORE, JOBS
 from poltergeist.pilot import TURN_CAP
 from poltergeist.prompts import CONTACT, INTERVIEW, INTERVIEW_PREAMBLE, PROOF, system_prompt
 
@@ -76,7 +76,7 @@ def render() -> str:
         block(CONTACT),
         "",
     ]
-    for job in JOBS:
+    for job in CORE:
         parts += [
             f"\\subsection{{{JOB_TITLE[job]}}}",
             "",

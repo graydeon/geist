@@ -87,10 +87,12 @@ class ModalMachine:
         self.sb, self.roots = sandbox, ROOTS
 
     @classmethod
-    async def create(cls, app) -> "ModalMachine":
+    async def create(cls, app, free: bool = False) -> "ModalMachine":
+        """`free` (probe harness) gives 1 CPU and 2 GiB instead of 0.25 and 512 MiB."""
         import modal
         image = modal.Image.debian_slim().apt_install("procps").run_commands("useradd -m agent")
-        sb = await modal.Sandbox.create.aio(app=app, image=image, block_network=True, cpu=0.25, memory=512,
+        sb = await modal.Sandbox.create.aio(app=app, image=image, block_network=True, cpu=1 if free else 0.25,
+                                            memory=2048 if free else 512,
                                             timeout=3600)
         return cls(sb)
 

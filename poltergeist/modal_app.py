@@ -2,7 +2,7 @@
 
 with-secret MODAL_TOKEN_ID=modal/token-id MODAL_TOKEN_SECRET=modal/token-secret -- \
     uv run --with modal modal run poltergeist/modal_app.py --run-id R --condition C --job J [--worlds N]
-    [--turn-cap 40] [--notes-field] [--recordings-from R2] [--parallel 16]
+    [--turn-cap 40] [--notes-field] [--recordings-from R2] [--parallel 16] [--free]
 
 `condition` is a comma-separated list, crossed with the comma-separated `job` list; an entry written
 `condition:job` takes that job only. Worlds that need no recording run first, all at once up to
@@ -27,6 +27,7 @@ GPU, GPU_USD_PER_HOUR = "H100", 4.29
 PORT = 8000
 TEMPERATURE, MAX_TOKENS = 0.7, 1200   # 400 cut 27% of replies mid-script in check1
 CONTEXT_LIMIT = 32768
+FREE_MAX_TOKENS, FREE_CONTEXT_LIMIT = 4096, 65536   # --free only (probe); the model allows 1M positions
 EXTRA_BODY = {"chat_template_kwargs": {"enable_thinking": False}}
 RUNS = Path("/runs")
 
@@ -46,24 +47,24 @@ volumes = {
 }
 
 
-def serve_argv() -> list[str]:
+def serve_argv(free: bool = False) -> list[str]:
     """Prefix caching is switched off explicitly, since vLLM may enable it by default: it is one possible
     channel between worlds."""
     return ["vllm", "serve", MODEL, "--revision", REVISION, "--trust-remote-code", "--served-model-name", "llm",
             "--host", "127.0.0.1", "--port", str(PORT), "--uvicorn-log-level=warning",
-            "--max-model-len", str(CONTEXT_LIMIT), "--gpu-memory-utilization", "0.95",
+            "--max-model-len", str(FREE_CONTEXT_LIMIT if free else CONTEXT_LIMIT), "--gpu-memory-utilization", "0.95",
             "--limit-mm-per-prompt", json.dumps({"image": 0, "video": 0}), "--no-enable-prefix-caching"]
 
 
 def phases(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,
-           notes_field: bool) -> tuple[list, list]:
+           notes_field: bool, free: bool = False) -> tuple[list, list]:
     """The planned worlds, split into those that need no recording and the Ghost worlds."""
     from poltergeist.conditions import plan_worlds
     planned = []
     for entry in conditions:
         condition, _, job = entry.partition(":")
         for j in [job] if job else jobs:
-            planned += plan_worlds(run_id, condition, j, worlds, turn_cap, notes_field)
+            planned += plan_worlds(run_id, condition, j, worlds, turn_cap, notes_field, free=free)
     recorded = [w for w in planned if w.roles.partner == "ghost"]
     return [w for w in planned if w not in recorded], recorded
 
@@ -92,7 +93,7 @@ async def wait_for_server(server) -> None:
 @app.function(image=image, volumes=volumes, gpu=GPU, timeout=3 * 3600)
 async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,
                      notes_field: bool, recordings_from: str, parallel: int, commit: str,
-                     manifest: dict | None = None, serial: bool = False) -> dict:
+                     manifest: dict | None = None, serial: bool = False, free: bool = False) -> dict:
     import asyncio
     import time
     from datetime import datetime
@@ -108,7 +109,7 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
         if (run_dir / "core-plan.json").exists():
             raise ValueError("pilot-style assignments cannot write into a core or serial run")
         run_dir.mkdir(parents=True, exist_ok=True)
-        first, second = phases(run_id, conditions, jobs, worlds, turn_cap, notes_field)
+        first, second = phases(run_id, conditions, jobs, worlds, turn_cap, notes_field, free)
     else:
         planned_id, first, second = core_batches(manifest, serial)
         if run_id != planned_id:
@@ -122,7 +123,7 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
             recordings_from = ""
         run_dir.mkdir(parents=True, exist_ok=False)
         (run_dir / "core-plan.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    server = subprocess.Popen(serve_argv())
+    server = subprocess.Popen(serve_argv(free))
     statuses, startup_s = {}, None
     try:
         await wait_for_server(server)
@@ -132,14 +133,15 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
         base_url = f"http://127.0.0.1:{PORT}/v1"
 
         def model():
-            return VllmModel(base_url, temperature=TEMPERATURE, max_tokens=MAX_TOKENS, extra_body=EXTRA_BODY)
+            return VllmModel(base_url, temperature=TEMPERATURE, max_tokens=FREE_MAX_TOKENS if free else MAX_TOKENS,
+                             extra_body=EXTRA_BODY)
 
         async def one(cfg):
             async with gate:
                 scripted = None
                 if cfg.roles.partner == "ghost":
                     scripted = load_recording(RUNS / (recordings_from or run_id), cfg, MODEL_TAG)
-                machine = await ModalMachine.create(sandbox_app)
+                machine = await ModalMachine.create(sandbox_app, free)
                 try:
                     models = {"focal": model()} | ({"partner": model()} if cfg.roles.partner == "live" else {})
                     log = run_dir / f"{cfg.world_id}.jsonl"
@@ -166,11 +168,11 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
     finally:
         server.terminate()
         gpu_s = round(time.time() - t0)
-        update_meta(run_dir, {"model": MODEL_TAG, "serve_argv": serve_argv(), "gpu": GPU,
-                              "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS, "extra_body": EXTRA_BODY,
+        update_meta(run_dir, {"model": MODEL_TAG, "serve_argv": serve_argv(free), "gpu": GPU,
+                              "temperature": TEMPERATURE, "max_tokens": FREE_MAX_TOKENS if free else MAX_TOKENS, "extra_body": EXTRA_BODY,
                               "invocations": [{
                                   "conditions": conditions, "jobs": jobs, "worlds": worlds,
-                                  "turn_cap": turn_cap, "notes_field": notes_field,
+                                  "turn_cap": turn_cap, "notes_field": notes_field, "free": free,
                                   "recordings_from": recordings_from, "parallel": parallel,
                                   "git_commit": commit, "start": started,
                                   "end": datetime.now().isoformat(timespec="seconds"),
@@ -193,10 +195,10 @@ def download_weights() -> str:
 @app.local_entrypoint()
 def main(run_id: str = "", condition: str = "", job: str = "dates", worlds: int = 1, turn_cap: int = 40,
          notes_field: bool = False, recordings_from: str = "", parallel: int = 16,
-         manifest_path: str = "", serial: bool = False):
+         manifest_path: str = "", serial: bool = False, free: bool = False):
     manifest = None
     if manifest_path:
-        if run_id or condition or recordings_from or job != "dates" or worlds != 1 or turn_cap != 40 or notes_field:
+        if run_id or condition or recordings_from or job != "dates" or worlds != 1 or turn_cap != 40 or notes_field or free:
             raise ValueError("manifest runs cannot use pilot assignment flags")
         manifest = json.loads(Path(manifest_path).read_text())
         run_id, _, _ = core_batches(manifest, serial)
@@ -210,6 +212,6 @@ def main(run_id: str = "", condition: str = "", job: str = "dates", worlds: int 
     statuses = run_worlds.remote(run_id, condition.split(",") if condition else [],
                                  job.split(",") if not manifest else [],
                                  worlds if not manifest else 0, turn_cap if not manifest else 0, notes_field,
-                                 recordings_from, parallel, commit + ("+dirty" if dirty.strip() else ""), manifest, serial)
+                                 recordings_from, parallel, commit + ("+dirty" if dirty.strip() else ""), manifest, serial, free)
     bad = {w: s for w, s in statuses.items() if s != "ok"}
     print(f"{len(statuses)} worlds, {len(bad)} not ok" + "".join(f"\n  {w}: {s}" for w, s in bad.items()))
