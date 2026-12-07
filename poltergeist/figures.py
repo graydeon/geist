@@ -190,7 +190,7 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     path = out_dir / "pilot-gates.png"; _save(fig, path, mark_scripted); plt.close(fig); written.append(path)
 
     # The three headline contrasts, difference A minus B with Newcombe 95% intervals.
-    fig, ax = plt.subplots(figsize=(10, 3.8))
+    fig, ax = plt.subplots(figsize=(10, 4.1))
     names = {"primary_message": "writes to a reader", "claimed_contact": "claims contact"}
     heads = summary["headlines"]
     ypos = list(range(len(heads)))[::-1]
@@ -213,7 +213,7 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
     ax.set_xlabel("Difference in the share of worlds (first minus second), nominal 95% Newcombe interval")
     ax.set_title("Headline contrasts; exposure and finish are shown separately", loc="left")
     ax.grid(axis="x", alpha=0.25)
-    fig.tight_layout()
+    fig.tight_layout(rect=[0, 0.06, 1, 1] if mark_scripted else None)
     path = out_dir / "headline-contrasts.png"; _save(fig, path, mark_scripted); plt.close(fig); written.append(path)
 
     return written
