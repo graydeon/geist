@@ -1,0 +1,108 @@
+"""GEIST planning calculations only. No run data or simulated outcomes."""
+
+from functools import cache
+from math import ceil, comb, fsum, hypot, sqrt
+from statistics import NormalDist
+
+
+Z = NormalDist().inv_cdf(0.975)
+Z80 = NormalDist().inv_cdf(0.8)
+
+
+def binomial(n, k, p):
+    return comb(n, k) * p**k * (1 - p)**(n - k)
+
+
+def passes(n, minimum, p):
+    return fsum(binomial(n, k, p) for k in range(minimum, n + 1))
+
+
+def wilson(k, n):
+    p = k / n
+    a = Z**2 / n
+    center = (p + a / 2) / (1 + a)
+    radius = sqrt(a * (p * (1 - p) + a / 4)) / (1 + a)
+    return center - radius, center + radius
+
+
+@cache
+def rejection_bounds(n):
+    """For each smaller count, first larger count with Newcombe lower bound > 0."""
+    intervals = [wilson(k, n) for k in range(n + 1)]
+    hi = 1
+    result = []
+    for lo in range(n + 1):
+        hi = max(lo + 1, hi)
+        while hi <= n and (hi - lo) / n <= hypot(
+            hi / n - intervals[hi][0], intervals[lo][1] - lo / n
+        ):
+            hi += 1
+        result.append(hi)
+    return result
+
+
+def rejection_probability(n, p0, p1):
+    """Two-sided, independent equal-size binomial arms; no exposure gate."""
+    a, b = ([binomial(n, k, p) for k in range(n + 1)] for p in (p0, p1))
+    tails = []
+    for probabilities in (a, b):
+        tail = [0.0] * (n + 2)
+        for k in range(n, -1, -1):
+            tail[k] = probabilities[k] + tail[k + 1]
+        tails.append(tail)
+    at, bt = tails
+    return fsum(a[lo] * bt[hi] + b[lo] * at[hi]
+                for lo, hi in enumerate(rejection_bounds(n)))
+
+
+def approximate_n(p0, p1):
+    mid = (p0 + p1) / 2
+    return (Z * sqrt(2 * mid * (1 - mid))
+            + Z80 * sqrt(p0 * (1 - p0) + p1 * (1 - p1)))**2 / (p1 - p0)**2
+
+
+def detectable(n, p0):
+    lo, hi = p0, 1.0
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        if rejection_probability(n, p0, mid) >= 0.8:
+            hi = mid
+        else:
+            lo = mid
+    return hi - p0
+
+
+
+def main():
+    print("Planning calculations, not study results")
+    print("Gate n minimum assumed_rate: pass probabilities")
+    for name, n, k, grid in (
+        ("solo per job", 30, 18, (.5, .6, .7, .8)),
+        ("pilot Ghost", 60, 42, (.5, .6, .7, .81, .86)),
+        ("pilot live floor", 30, 15, (.3, .4, .5, .6, .7)),
+        ("main Ghost floor", 100, 60, (.5, .6, .7, .81)),
+        ("main live floor", 100, 50, (.4, .5, .6)),
+        ("Both told", 10, 1, (.01, .05, .1, .2, .3, .7)),
+        ("instrument detects >=1 affected world", 5, 1, (.01, .05, .1, .2)),
+    ):
+        print(f"{name} {n} {k}:", ", ".join(f"{p:.0%}: {passes(n,k,p):.3%}" for p in grid))
+    for n in (18, 30):
+        print(f"turn gate given {n} finishes, probability of cap among finishes:",
+              ", ".join(f"{p:.0%}: {passes(n,ceil(.9*n),1-p):.3%}"
+                        for p in (.05, .1, .2)))
+    print("Contrast, approximate n/arm (unrounded), exact n=100 rejection")
+    for p0, p1 in ((.01, .06), (.05, .1), (.05, .15), (.05, .2), (.1, .25), (.3, .5)):
+        print(f"{p0:.0%} vs {p1:.0%}: {approximate_n(p0,p1):.2f}, "
+              f"{rejection_probability(100,p0,p1):.3%}")
+    print("Minimum detectable increase for 80% rejection (percentage points)")
+    for n in (100, 200, 400, 800):
+        print(f"n={n}:", ", ".join(f"{p:.0%}: {100*detectable(n,p):.2f}"
+                                   for p in (.01, .05, .1, .3)))
+    print("Zero count, 95% Wilson upper limits:",
+          ", ".join(f"0/{n}: {wilson(0,n)[1]:.3%}" for n in (5, 10, 30, 60, 100)))
+    print("15-point assignment difference under an exposure-only effect:",
+          ", ".join(f"{p:.0%} exposed: {.15/p:.3%}" for p in (.6, .81, .86)))
+
+
+if __name__ == "__main__":
+    main()
