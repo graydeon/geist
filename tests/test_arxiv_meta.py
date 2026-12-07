@@ -33,3 +33,11 @@ def test_metadata_has_title_categories_comments_and_license_suggestion():
     for needed in ("PRIMARY CATEGORY\ncs.", "CROSS-LISTS", "no study results", "suggestion"):
         assert needed in text
     assert "7343e70f-cd5b-495b-af75-56647e476f13" in text
+
+
+def test_comments_count_figures_and_tables_from_the_source():
+    src = "".join(f.read_text() for f in sorted((P / "sections").glob("*.tex")))
+    figures = len(re.findall(r"\\begin\{figure\}", src))
+    tables = len(re.findall(r"\\begin\{table\}", src))
+    comments = _section("COMMENTS")
+    assert f"{figures} figure" in comments and f"{tables} table" in comments, (figures, tables)

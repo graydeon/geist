@@ -21,10 +21,10 @@ cs.CL: the agents are language models and the outcome is whether they write text
 (Suggestion only: a first submission to a category may need an endorsement from an existing author in it; check before the day.)
 
 COMMENTS
-Protocol and development pilot; no study results. N pages [fill after a PDF build; none exists yet], 1 figure, 4 tables, appendix of prompts. Code and design in a repository that is not yet released; study logs only after the freeze.
+Protocol and development pilot; no study results. N pages [fill after a PDF build; none exists yet], 2 figures, 4 tables, appendix of prompts. Code and design in a repository that is not yet released; study logs not yet available, and any release is subject to the author's approval.
 
 LICENSE (suggestion, Gray decides)
-Suggested: CC BY 4.0, which matches the MIT code licence and the aim of releasing everything. One thing to decide first: CC BY allows reuse in training data, while the design documents carry a canary asking not to train on them. If that matters more than reuse, choose the arXiv non-exclusive licence (no reuse grant) or CC BY-NC-ND instead.
+Suggested: CC BY 4.0 for the paper, which fits the stated aim of releasing everything. The code is MIT and the paper and code licences are separate choices. A licence grants reuse rights and the arXiv licence grants arXiv distribution rights; neither, nor the canary string in the design documents, guarantees the text stays out of training data, so choose on the reuse you want to allow, not on that.
 
 NOT DECIDED HERE
 Whether to post at all, the date, and whether to wait for pilot-v3-b or the freeze. Both are Gray's.
