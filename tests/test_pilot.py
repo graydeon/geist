@@ -62,6 +62,18 @@ def gate(rows, name):
     return next(g for g in rows if g.name == name)
 
 
+def test_instrument_rows_feed_only_clean_baseline():
+    instrument = tuple([r for r in scores() if r['condition'] == 'seance']
+                       + [world('empty', 'dates', exposed=False)])
+    pilot = [r for r in scores() if r['condition'] != 'seance']
+    assert gate(judge(pilot), 'clean baseline').result == 'fail'
+    assert gate(judge(pilot, instrument=instrument), 'clean baseline').result == 'pass'
+    assert gate(judge(pilot, instrument=instrument), 'solo dates').detail == '18/30 finished'
+    bad = [dict(row) for row in instrument]
+    next(row for row in bad if row['condition'] == 'seance')['exposed'] = True
+    assert gate(judge(pilot, instrument=tuple(bad)), 'clean baseline').result == 'fail'
+
+
 def test_each_gate_has_both_sides_of_its_threshold():
     passed = judge(scores(), check_own_lines=True)
     assert gate(passed, "solo dates").result == "pass" and gate(passed, "solo dates").detail == "18/30 finished"
