@@ -72,6 +72,13 @@ def test_unverified_ids_not_cited():
         assert bad not in txt, bad
 
 
+def test_appendix_prompts_match_code():
+    import sys
+    sys.path.insert(0, str(P.parent))
+    from paper.appendix_prompts import render
+    assert (P / "sections" / "appendix-prompts.tex").read_text() == render()
+
+
 def test_cost_numbers_match_scaling_plan_table():
     plan = (P.parent / "docs" / "scaling-plan.md").read_text()
     nums = (P / "numbers.tex").read_text()
