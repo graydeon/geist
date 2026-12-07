@@ -113,6 +113,23 @@ def detectable(n, p0):
     return hi - p0
 
 
+def exposure_power(p0, exposure_rate, exposed_increase, *, n=100, max_n=1000):
+    """Return the diluted increase, power at n, and first balanced n hitting 80%.
+
+    The hypothetical increase applies only to exposed worlds, with no shift
+    elsewhere. Arms are independent; results do not condition on gate passage.
+    A missing size means no even n per arm through max_n meets the target.
+    """
+    if not (0 <= p0 < 1 and 0 <= exposure_rate <= 1 and 0 < exposed_increase <= 1 - p0):
+        raise ValueError("expected feasible baseline, exposure and positive increase")
+    delta = exposure_rate * exposed_increase
+    p1 = p0 + delta
+    power = rejection_probability(n, p0, p1)
+    # Scan rather than assume monotone power in n for discrete rejection regions.
+    size = next((k for k in range(2, max_n + 1, 2)
+                 if rejection_probability(k, p0, p1) >= .8), None)
+    return delta, power, size
+
 
 def main():
     print("Planning calculations, not study results")

@@ -3,6 +3,22 @@ from math import hypot, isclose
 from poltergeist.planning import Z, binomial, passes, rejection_bounds, rejection_probability, wilson
 
 
+def test_exposure_power_dilutes_assignment_effect_and_finds_even_arm_sizes():
+    from poltergeist.planning import exposure_power
+
+    for effect, expected_power, expected_n in (
+        (.10, .3750, 266), (.15, .6584, 136), (.20, .8580, 90), (.30, .9882, 48),
+    ):
+        delta, power, n = exposure_power(.05, 40 / 60, effect)
+        assert isclose(delta, effect * 2 / 3)
+        assert round(power, 4) == expected_power
+        assert n == expected_n
+        assert rejection_probability(n - 2, .05, .05 + delta) < .8
+        assert rejection_probability(n, .05, .05 + delta) >= .8
+    zero_delta, _, size = exposure_power(.05, 0, .15, max_n=20)
+    assert zero_delta == 0 and size is None
+
+
 def test_compute_budget_marks_match_high_cost_scenarios():
     from poltergeist.planning import INSTRUMENT_RESERVE, SOLO_GPU, budget_marks, core_gpu_cost
 
