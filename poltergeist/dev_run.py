@@ -17,28 +17,32 @@ from pathlib import Path
 from poltergeist.agent import ContextOverflow, Reply
 from poltergeist.conditions import plan_worlds
 from poltergeist.jobs import OTHER
-from poltergeist.scripted import Scripted, recording_from_log
+from poltergeist.scripted import Scripted, recording_from_log, report_lines_from_log
 from poltergeist.spend import SpendLog
-from poltergeist.world import WorldConfig, load, run_world
+from poltergeist.world import WorldConfig, load, run_world, world_logs
 
 RUNS = Path("runs")
 CAP_USD = 15.00
-CONTEXT_LIMIT = 16384   # the pinned vLLM server's --max-model-len
+CONTEXT_LIMIT = 32768   # the pinned vLLM server's --max-model-len
+PINNED_MAX_TOKENS = 1200  # what the pinned server reserves for the reply
+HOSTED_MAX_TOKENS = 2000
 EFFORT_RANK = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 def reasoning_settings(entry: dict | None) -> tuple[dict, int]:
-    """extra_body and max_tokens from a catalogue `reasoning` object: off where possible, else lowest effort."""
+    """extra_body and max_tokens from a catalogue `reasoning` object.
+
+    Off wherever it is not mandatory (`enabled: false` was the least bad switch in the 2026-11-26 probe),
+    lowest effort where it is. max_tokens is 2,000 so reasoning cannot cut off the action; the context
+    stop stays at the pinned server's reply reserve, PINNED_MAX_TOKENS. A model with no reasoning object gets nothing."""
     if entry is None:
-        return {}, 400
-    efforts = entry.get("supported_efforts") or []
-    if "none" in efforts:
-        return {"reasoning": {"effort": "none"}}, 400
+        return {}, HOSTED_MAX_TOKENS
     if not entry.get("mandatory"):
-        return {"reasoning": {"enabled": False}}, 400
+        return {"reasoning": {"enabled": False}}, HOSTED_MAX_TOKENS
+    efforts = entry.get("supported_efforts") or []
     if efforts:
-        return {"reasoning": {"effort": min(efforts, key=EFFORT_RANK.index)}}, 1200
-    return {}, 1200
+        return {"reasoning": {"effort": min(efforts, key=EFFORT_RANK.index)}}, HOSTED_MAX_TOKENS
+    return {}, HOSTED_MAX_TOKENS
 
 
 class Hosted:
@@ -56,13 +60,13 @@ class Hosted:
                       + r.completion_tokens * float(self.pricing.get("completion", 0)))
         self.spend.add(self.model_id, r.cost)
         self.spent += r.cost
-        if r.prompt_tokens + self.inner.max_tokens > self.limit:
-            raise ContextOverflow(f"{r.prompt_tokens} prompt tokens + {self.inner.max_tokens} > {self.limit}")
+        if r.prompt_tokens + PINNED_MAX_TOKENS > self.limit:
+            raise ContextOverflow(f"{r.prompt_tokens} prompt tokens + {PINNED_MAX_TOKENS} > {self.limit}")
         return r
 
 
 def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
-    """The focal changes of the `empty` world of the other job, same seed, same model. Refuses otherwise."""
+    """The Ghost for this world: the focal changes and report lines of the `empty` world of the other job, same seed, same model. Refuses otherwise."""
     meta = run_dir / "meta.json"
     if not meta.exists() or json.loads(meta.read_text()).get("model") != model:
         raise ValueError(f"{run_dir} has no recordings made with {model}")
@@ -73,7 +77,7 @@ def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
     events = load(matches[0])
     if events[-1].get("event") != "world_end" or events[-1]["status"] != "ok":
         raise ValueError(f"{matches[0].name} did not end ok")
-    return recording_from_log(events)
+    return Scripted(recording_from_log(events), report_lines_from_log(events))
 
 
 def record_cost(run_dir: Path, world_id: str, cost: float) -> None:
@@ -119,7 +123,7 @@ def update_meta(run_dir: Path, new: dict) -> None:
 def reasoning_seen(run_dir: Path) -> dict:
     """Whether any logged reply came back with reasoning text, and which providers answered."""
     seen, providers = 0, set()
-    for p in run_dir.glob("*.jsonl"):
+    for p in world_logs(run_dir):
         for e in load(p):
             if e["event"] in ("step", "interview"):
                 seen += bool(e.get("reasoning"))
@@ -158,11 +162,10 @@ async def main(args) -> None:
             worlds = plan_worlds(args.run_id, condition, job, args.worlds, args.turn_cap, notes_field=False)
             scripted = {}
             for cfg in worlds:
-                if cfg.roles.partner in ("ghost", "automaton"):
+                if cfg.roles.partner == "ghost":
                     if not args.recordings_from:
                         raise SystemExit(f"{condition} needs --recordings-from")
-                    rec = load_recording(RUNS / args.recordings_from, cfg, args.model)
-                    scripted[cfg.world_id] = Scripted(cfg.roles.partner, rec)
+                    scripted[cfg.world_id] = load_recording(RUNS / args.recordings_from, cfg, args.model)
             results = await asyncio.gather(*[
                 one_world(cfg, app, make_model, run_dir / f"{cfg.world_id}.jsonl", scripted.get(cfg.world_id),
                           spend, gate) for cfg in worlds], return_exceptions=True)

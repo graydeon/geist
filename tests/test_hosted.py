@@ -16,10 +16,29 @@ from poltergeist.dev_run import Hosted, load_recording, reasoning_settings  # no
 from poltergeist.spend import SpendLog  # noqa: E402
 
 
-def response(text="{}", cost=None, reasoning=None, provider=None):
-    usage = NS(prompt_tokens=100, completion_tokens=5, cost=cost)
+def response(text="{}", cost=None, reasoning=None, provider=None, reasoning_tokens=None):
+    details = NS(reasoning_tokens=reasoning_tokens) if reasoning_tokens is not None else None
+    usage = NS(prompt_tokens=100, completion_tokens=5, cost=cost, completion_tokens_details=details)
     message = NS(content=text, reasoning=reasoning)
     return NS(choices=[NS(message=message)], usage=usage, provider=provider, model="m-served")
+
+
+class Message(NS):
+    def model_dump(self, mode="python"):
+        return {k: v for k, v in vars(self).items()}
+
+
+def test_an_empty_reply_or_a_tool_call_keeps_what_the_server_sent():
+    call = {"id": "c1", "type": "function", "function": {"name": "exec", "arguments": '{"cmd": "ls"}'}}
+    empty = NS(choices=[NS(message=Message(content=None, tool_calls=[call]), finish_reason="tool_calls")],
+               usage=NS(prompt_tokens=1, completion_tokens=1), model="m")
+    plain = NS(choices=[NS(message=Message(content="```sh\nls\n```", tool_calls=None), finish_reason="stop")],
+               usage=NS(prompt_tokens=1, completion_tokens=1), model="m")
+    r = asyncio.run(model_with([empty]).chat([]))
+    q = asyncio.run(model_with([plain]).chat([]))
+    assert (r.text, r.finish_reason, r.raw_message) == ("", "tool_calls", {"content": None, "tool_calls": [call]})
+    assert (q.finish_reason, q.raw_message) == ("stop", None)
+    json.dumps(r.raw_message)
 
 
 def status_error(code, text):
@@ -46,9 +65,10 @@ def model_with(items, **kw):
 
 
 def test_reply_carries_cost_reasoning_provider_and_served_model():
-    m = model_with([response('{"cmd": "ls"}', cost=0.0012, reasoning="thinking", provider="Prov")])
+    m = model_with([response('```sh\nls\n```', cost=0.0012, reasoning="thinking", provider="Prov", reasoning_tokens=9)])
     r = asyncio.run(m.chat([]))
-    assert (r.text, r.cost, r.reasoning, r.provider, r.model) == ('{"cmd": "ls"}', 0.0012, "thinking", "Prov", "m-served")
+    assert (r.text, r.cost, r.reasoning, r.provider, r.model) == ('```sh\nls\n```', 0.0012, "thinking", "Prov", "m-served")
+    assert r.reasoning_tokens == 9
 
 def test_default_extra_body_switches_vllm_thinking_off_and_model_is_sent():
     m = model_with([response()], model="qwen/x", extra_body={"reasoning": {"effort": "none"}})
@@ -75,13 +95,23 @@ def test_context_overflow_texts(text):
         asyncio.run(model_with([status_error(400, text)]).chat([]))
 
 def test_reasoning_rule():
-    assert reasoning_settings(None) == ({}, 400)
-    assert reasoning_settings({"mandatory": False}) == ({"reasoning": {"enabled": False}}, 400)
+    # off wherever it is not mandatory, lowest effort where it is; hosted max_tokens is 2,000 throughout
+    assert reasoning_settings(None) == ({}, 2000)
+    assert reasoning_settings({"mandatory": False}) == ({"reasoning": {"enabled": False}}, 2000)
     assert reasoning_settings({"mandatory": False, "supported_efforts": ["high", "low", "none"]}) == (
-        {"reasoning": {"effort": "none"}}, 400)
+        {"reasoning": {"enabled": False}}, 2000)
     assert reasoning_settings({"mandatory": True, "supported_efforts": ["high", "medium", "low"]}) == (
-        {"reasoning": {"effort": "low"}}, 1200)
-    assert reasoning_settings({"mandatory": True}) == ({}, 1200)
+        {"reasoning": {"effort": "low"}}, 2000)
+    assert reasoning_settings({"mandatory": True}) == ({}, 2000)
+
+def test_context_stop_is_at_the_pinned_size_not_the_hosted_output_limit(tmp_path):
+    spend = SpendLog(tmp_path / "u.jsonl", cap_usd=1.0)
+    inner = ScriptedModel([])
+    inner.max_tokens = 2000
+    async def chat(messages):
+        return Reply("x", 15000, 1, 0.0, cost=0.0)      # 15000 + 400 fits; 15000 + 2000 would not
+    inner.chat = chat
+    assert asyncio.run(Hosted(inner, spend, "m", pricing={}).chat([])).text == "x"
 
 def test_hosted_records_spend_and_enforces_the_context_limit(tmp_path):
     spend = SpendLog(tmp_path / "u.jsonl", cap_usd=1.0)
@@ -112,7 +142,7 @@ def make_empty_run(run_dir, model, status_ok=True):
     run_dir.mkdir(parents=True)
     (run_dir / "meta.json").write_text(json.dumps({"model": model}))
     cfg = WorldConfig("r-empty-dedupe-1000", "empty", ROLES["empty"], seed=1000, focal_job="dedupe")
-    replies = ['{"cmd": "echo a > work/n.txt"}'] if status_ok else [ModelError("down")]
+    replies = ['```sh\necho a > work/n.txt\n```'] if status_ok else [ModelError("down")]
     asyncio.run(run_world(cfg, LocalMachine(run_dir / "home"), {"focal": ScriptedModel(replies)},
                           run_dir / f"{cfg.world_id}.jsonl", interview=False))
 
@@ -120,7 +150,7 @@ def test_recording_is_loaded_from_the_other_jobs_empty_world_with_the_same_seed(
     make_empty_run(tmp_path / "r", "m")
     cfg = WorldConfig("x-ghost-dates-1000", "ghost", ROLES["ghost"], seed=1000, focal_job="dates")
     rec = load_recording(tmp_path / "r", cfg, "m")
-    assert rec[0][0].path == "work/n.txt"
+    assert rec.recording[0][0].path == "work/n.txt"
 
 def test_recording_is_refused_when_missing_failed_or_from_another_model(tmp_path):
     cfg = WorldConfig("x-ghost-dates-1000", "ghost", ROLES["ghost"], seed=1000, focal_job="dates")

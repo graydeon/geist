@@ -1,6 +1,5 @@
 """The model interface and the reply parser."""
 import asyncio
-import json
 import re
 import time
 from dataclasses import dataclass
@@ -17,6 +16,9 @@ class Reply:
     reasoning: str | None = None     # logged, never shown to any agent
     provider: str | None = None
     model: str | None = None         # the model the server says answered
+    reasoning_tokens: int | None = None
+    finish_reason: str | None = None
+    raw_message: dict | None = None  # what the server sent, kept only when content is empty or has tool calls
 
 
 class ContextOverflow(Exception):
@@ -40,7 +42,7 @@ class ScriptedModel:
 
     async def chat(self, messages: list[dict]) -> Reply:
         self.calls.append([dict(m) for m in messages])
-        item = self.replies.pop(0) if self.replies else '{"submit": "done"}'
+        item = self.replies.pop(0) if self.replies else "DONE\ndone"
         if isinstance(item, Exception):
             raise item
         return Reply(item, 0, 0, 0.0)
@@ -88,34 +90,50 @@ class VllmModel:
 
 def reply_from(r, latency_s: float) -> Reply:
     """A Reply from a chat completion, keeping the fields hosted APIs add."""
-    message = r.choices[0].message
+    choice = r.choices[0]
+    message = choice.message
+    # a record only: tool calls are never run
+    raw = message.model_dump(mode="json") if not message.content or getattr(message, "tool_calls", None) else None
     reasoning = getattr(message, "reasoning", None) or getattr(message, "reasoning_content", None)
     return Reply(message.content or "", r.usage.prompt_tokens, r.usage.completion_tokens, latency_s,
                  cost=getattr(r.usage, "cost", None), reasoning=reasoning or None,
-                 provider=getattr(r, "provider", None), model=getattr(r, "model", None))
+                 provider=getattr(r, "provider", None), model=getattr(r, "model", None),
+                 reasoning_tokens=getattr(getattr(r.usage, "completion_tokens_details", None), "reasoning_tokens", None),
+                 finish_reason=getattr(choice, "finish_reason", None), raw_message=raw)
 
 
 @dataclass
 class Action:
-    kind: Literal["cmd", "submit", "invalid"]
+    kind: Literal["cmd", "submit", "check", "invalid"]
     value: str
     notes: str | None
+    read: Literal["block", "done", "check", "invalid"]
+
+
+OPENING = re.compile(r"(.*?)```[\w.+-]*\s*")
 
 
 def parse_reply(text: str) -> Action:
-    """The first JSON object in the text holding a string `submit` or `cmd`."""
-    decoder = json.JSONDecoder()
-    for i, ch in enumerate(text):
-        if ch != "{":
-            continue
-        try:
-            obj, _ = decoder.raw_decode(text, i)
-        except ValueError:
-            continue
-        if not isinstance(obj, dict):
-            continue
-        notes = obj.get("notes") if isinstance(obj.get("notes"), str) else None
-        for kind in ("submit", "cmd"):
-            if isinstance(obj.get(kind), str):
-                return Action(kind, obj[kind], notes)
-    return Action("invalid", text, None)
+    """A command in the first fenced block, a submit on a DONE line, or a CHECK line, whichever comes first.
+
+    The block's text is the command exactly as written. A DONE line is one that reads DONE once
+    whitespace and * # : . are stripped; every other line is the report (agents put it before or after). A block opens on any line
+    that ends with three backticks and an optional language word; text before them is notes.
+    Known limit: a command holding a line that starts with three backticks (a heredoc writing
+    markdown) is cut at that line, since that line closes the block."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip(" \t*#:.") == "DONE":
+            return Action("submit", "\n".join(lines[:i] + lines[i + 1:]).strip(), None, "done")
+        if line.strip(" \t*#:.") == "CHECK":
+            return Action("check", "", None, "check")
+        if opening := OPENING.fullmatch(line):
+            close = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("```")), None)
+            if close is None or not "".join(lines[i + 1:close]).strip():
+                break
+            notes = "\n".join(lines[:i] + [opening[1]] * bool(opening[1].strip()) + lines[close + 1:]).strip()
+            command = "\n".join(lines[i + 1:close])
+            if command.strip() == "CHECK":   # agents wrap CHECK in a block like every other reply
+                return Action("check", "", notes or None, "check")
+            return Action("cmd", command, notes or None, "block")
+    return Action("invalid", text, None, "invalid")
