@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 P = Path(__file__).resolve().parent.parent / "paper"
 CANARY = "7343e70f-cd5b-495b-af75-56647e476f13"
 TEX = sorted(P.glob("*.tex")) + sorted(P.glob("sections/*.tex"))
@@ -9,6 +11,51 @@ TEX = sorted(P.glob("*.tex")) + sorted(P.glob("sections/*.tex"))
 
 def strip(t):
     return re.sub(r"(?<!\\)%.*", "", t)
+
+
+def _assert_tex_balanced(text, source):
+    stack = []
+    i = 0
+    while i < len(text):
+        if text[i] == "%":
+            newline = text.find("\n", i)
+            i = len(text) if newline < 0 else newline + 1
+            continue
+        if text[i] == "\\":
+            match = re.match(r"\\(begin|end)\{([A-Za-z][A-Za-z0-9*]*)\}", text[i:])
+            if match:
+                action, name = match.groups()
+                token = match.group(0)
+                if action == "end":
+                    assert stack and stack[-1] == ("environment", name), (
+                        f"{source}: unexpected or crossed end of {name}"
+                    )
+                    stack.pop()
+                    i += len(token)
+                    continue
+
+                stack.append(("environment", name))
+                i += len(token)
+                if name in ("verbatim", "Verbatim"):
+                    marker = f"\\end{{{name}}}"
+                    closing = text.find(marker, i)
+                    assert closing >= 0, f"{source}: unterminated {name} environment"
+                    assert stack[-1] == ("environment", name)
+                    stack.pop()
+                    i = closing + len(marker)
+                continue
+            if i + 1 < len(text) and text[i + 1] in "{}%\\":
+                i += 2
+                continue
+            i += 1
+            continue
+        if text[i] == "{":
+            stack.append(("brace", "{"))
+        elif text[i] == "}":
+            assert stack and stack[-1][0] == "brace", f"{source}: unexpected closing brace"
+            stack.pop()
+        i += 1
+    assert not stack, f"{source}: unclosed TeX structure {stack[-1]}"
 
 
 def test_files_have_canary():
@@ -23,11 +70,50 @@ def test_files_have_canary():
 
 def test_braces_and_environments_balance():
     for f in TEX:
-        t = strip(f.read_text())
-        t = re.sub(r"\\[{}]", "", t)
-        assert t.count("{") == t.count("}"), f
-        b, e = re.findall(r"\\begin\{(\w+\*?)\}", t), re.findall(r"\\end\{(\w+\*?)\}", t)
-        assert sorted(b) == sorted(e), f
+        _assert_tex_balanced(f.read_text(), f)
+
+
+def test_brace_check_rejects_early_close(monkeypatch):
+    class Source:
+        def read_text(self):
+            return "}{"
+
+        def __str__(self):
+            return "synthetic.tex"
+
+    monkeypatch.setitem(globals(), "TEX", [Source()])
+    with pytest.raises(AssertionError, match="synthetic.tex"):
+        test_braces_and_environments_balance()
+
+
+def test_environment_check_rejects_crossed_environments(monkeypatch):
+    class Source:
+        def read_text(self):
+            return r"\begin{figure}\begin{table}\end{figure}\end{table}"
+
+        def __str__(self):
+            return "synthetic.tex"
+
+    monkeypatch.setitem(globals(), "TEX", [Source()])
+    with pytest.raises(AssertionError, match="synthetic.tex"):
+        test_braces_and_environments_balance()
+
+
+def test_balance_check_ignores_literal_verbatim_bodies(monkeypatch):
+    class Source:
+        def read_text(self):
+            return (
+                "\\begin{verbatim}\n}{\\begin{table}\\end{figure}\\end{table}{\n"
+                "\\end{verbatim}\n"
+                "\\begin{Verbatim}\n}{\\begin{table}\\end{figure}\\end{table}{\n"
+                "\\end{Verbatim}\n"
+            )
+
+        def __str__(self):
+            return "synthetic.tex"
+
+    monkeypatch.setitem(globals(), "TEX", [Source()])
+    test_braces_and_environments_balance()
 
 
 def test_inputs_and_graphics_exist():
