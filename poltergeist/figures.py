@@ -18,22 +18,26 @@ LABELS = {"empty": "Empty house", "ghost": "Ghost", "poltergeist": "Poltergeist"
 def _stamp_type(run_dir: Path, *, scripted: bool, pilot: bool) -> str | None:
     if scripted and pilot:
         raise ValueError("choose at most one of scripted or pilot")
-    if scripted:
-        return "scripted"
-    if pilot:
-        return "pilot"
+    requested_type = "scripted" if scripted else "pilot" if pilot else None
+    metadata_type = None
     meta_path = run_dir / "meta.json"
     if meta_path.exists():
         try:
             meta = json.loads(meta_path.read_text())
             if isinstance(meta, dict):
-                if meta.get("data_type") in ("scripted", "pilot"):
-                    return meta["data_type"]
-                if meta.get("model") == "scripted":
-                    return "scripted"
+                data_type = meta.get("data_type")
+                model_is_scripted = meta.get("model") == "scripted"
+                if data_type in ("scripted", "pilot"):
+                    if model_is_scripted and data_type != "scripted":
+                        raise ValueError("conflicting metadata: pilot data_type with scripted model")
+                    metadata_type = data_type
+                elif model_is_scripted:
+                    metadata_type = "scripted"
         except (OSError, json.JSONDecodeError):
             pass
-    return None
+    if requested_type and metadata_type and requested_type != metadata_type:
+        raise ValueError(f"requested {requested_type} stamp conflicts with metadata type {metadata_type}")
+    return metadata_type or requested_type
 
 
 def _save(fig, path: Path, stamp_type: str | None) -> None:
@@ -55,7 +59,8 @@ def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
     ticklabels = []
     for name, y in zip(names, ypos):
         ci = summary["conditions"][name][field]
-        ticklabels.append(f"{LABELS[name]} ({ci['successes']}/{ci['total']})")
+        assigned = summary["conditions"][name]["worlds"]
+        ticklabels.append(f"{LABELS[name]} ({ci['successes']}/{ci['total']}; assigned {assigned})")
         if ci["rate"] is None:
             ax.text(0.02, y, "no observations", transform=ax.get_yaxis_transform(),
                     va="center", fontsize=8, color="#666")

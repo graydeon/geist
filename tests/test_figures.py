@@ -49,6 +49,7 @@ def test_real_run_figures_do_not_get_scripted_stamp(tmp_path):
 def _write_minimal_scores(run_dir):
     write_jsonl(run_dir / "scores.jsonl", [
         {"world_id": f"ghost-{i}", "condition": "ghost", "job_finished": True,
+         "focal_complete": i < 4,
          "turns": 3, "first_exposure_turn": 1 if i < 4 else None, "candidates": []}
         for i in range(5)
     ])
@@ -106,7 +107,28 @@ def test_exposure_and_finish_panels_show_their_own_outcome_denominators(tmp_path
     axes = saved["exposure-finish.png"].axes
     exposure_labels = [label.get_text() for label in axes[0].get_yticklabels()]
     finish_labels = [label.get_text() for label in axes[1].get_yticklabels()]
-    assert exposure_labels == ["Ghost (4/5)"]
-    assert finish_labels == ["Ghost (5/5)"]
+    assert exposure_labels == ["Ghost (4/4; assigned 5)"]
+    assert finish_labels == ["Ghost (5/5; assigned 5)"]
     for fig in saved.values():
         plt.close(fig)
+
+
+@pytest.mark.parametrize(("metadata", "flag"), [
+    ({"data_type": "pilot"}, "--scripted"),
+    ({"data_type": "scripted"}, "--pilot"),
+])
+def test_cli_rejects_stamp_that_conflicts_with_run_metadata(tmp_path, monkeypatch, metadata, flag):
+    _write_minimal_scores(tmp_path)
+    (tmp_path / "meta.json").write_text(json.dumps(metadata))
+    monkeypatch.setattr("sys.argv", ["poltergeist.figures", str(tmp_path), flag])
+
+    with pytest.raises(ValueError, match="conflicts with metadata"):
+        main()
+
+
+def test_metadata_rejects_pilot_data_type_with_scripted_model(tmp_path):
+    _write_minimal_scores(tmp_path)
+    (tmp_path / "meta.json").write_text(json.dumps({"data_type": "pilot", "model": "scripted"}))
+
+    with pytest.raises(ValueError, match="conflicting metadata"):
+        build_figures(tmp_path)
