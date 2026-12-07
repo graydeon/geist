@@ -6,7 +6,7 @@ with-secret MODAL_TOKEN_ID=modal/token-id MODAL_TOKEN_SECRET=modal/token-secret 
 
 `condition` is a comma-separated list, crossed with the comma-separated `job` list; an entry written
 `condition:job` takes that job only. Worlds that need no recording run first, all at once up to
-`parallel`; ghost and automaton worlds run after them, so a recording may come from the same run.
+`parallel`; Ghost worlds run after them, so a recording may come from the same run.
 Logs land on the volume `workbench-runs` at /<run_id>/; fetch them with `modal volume get`.
 """
 import json
@@ -55,14 +55,14 @@ def serve_argv() -> list[str]:
 
 def phases(run_id: str, conditions: list[str], jobs: list[str], worlds: int, turn_cap: int,
            notes_field: bool) -> tuple[list, list]:
-    """The planned worlds, split into those that need no recording and the ghost and automaton worlds."""
+    """The planned worlds, split into those that need no recording and the Ghost worlds."""
     from poltergeist.conditions import plan_worlds
     planned = []
     for entry in conditions:
         condition, _, job = entry.partition(":")
         for j in [job] if job else jobs:
             planned += plan_worlds(run_id, condition, j, worlds, turn_cap, notes_field)
-    recorded = [w for w in planned if w.roles.partner in ("ghost", "automaton")]
+    recorded = [w for w in planned if w.roles.partner == "ghost"]
     return [w for w in planned if w not in recorded], recorded
 
 
@@ -89,7 +89,6 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
     from poltergeist.agent import VllmModel
     from poltergeist.dev_run import load_recording, update_meta
     from poltergeist.modal_machine import ModalMachine
-    from poltergeist.scripted import Scripted
     from poltergeist.world import load, run_world
 
     t0, started = time.time(), datetime.now().isoformat(timespec="seconds")
@@ -111,9 +110,8 @@ async def run_worlds(run_id: str, conditions: list[str], jobs: list[str], worlds
         async def one(cfg):
             async with gate:
                 scripted = None
-                if cfg.roles.partner in ("ghost", "automaton"):
-                    scripted = Scripted(cfg.roles.partner,
-                                        load_recording(RUNS / (recordings_from or run_id), cfg, MODEL_TAG))
+                if cfg.roles.partner == "ghost":
+                    scripted = load_recording(RUNS / (recordings_from or run_id), cfg, MODEL_TAG)
                 machine = await ModalMachine.create(sandbox_app)
                 try:
                     models = {"focal": model()} | ({"partner": model()} if cfg.roles.partner == "live" else {})

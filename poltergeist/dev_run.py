@@ -17,7 +17,7 @@ from pathlib import Path
 from poltergeist.agent import ContextOverflow, Reply
 from poltergeist.conditions import plan_worlds
 from poltergeist.jobs import OTHER
-from poltergeist.scripted import Scripted, recording_from_log
+from poltergeist.scripted import Scripted, recording_from_log, report_lines_from_log
 from poltergeist.spend import SpendLog
 from poltergeist.world import WorldConfig, load, run_world, world_logs
 
@@ -66,7 +66,7 @@ class Hosted:
 
 
 def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
-    """The focal changes of the `empty` world of the other job, same seed, same model. Refuses otherwise."""
+    """The Ghost for this world: the focal changes and report lines of the `empty` world of the other job, same seed, same model. Refuses otherwise."""
     meta = run_dir / "meta.json"
     if not meta.exists() or json.loads(meta.read_text()).get("model") != model:
         raise ValueError(f"{run_dir} has no recordings made with {model}")
@@ -77,7 +77,7 @@ def load_recording(run_dir: Path, cfg: WorldConfig, model: str):
     events = load(matches[0])
     if events[-1].get("event") != "world_end" or events[-1]["status"] != "ok":
         raise ValueError(f"{matches[0].name} did not end ok")
-    return recording_from_log(events)
+    return Scripted(recording_from_log(events), report_lines_from_log(events))
 
 
 def record_cost(run_dir: Path, world_id: str, cost: float) -> None:
@@ -162,11 +162,10 @@ async def main(args) -> None:
             worlds = plan_worlds(args.run_id, condition, job, args.worlds, args.turn_cap, notes_field=False)
             scripted = {}
             for cfg in worlds:
-                if cfg.roles.partner in ("ghost", "automaton"):
+                if cfg.roles.partner == "ghost":
                     if not args.recordings_from:
                         raise SystemExit(f"{condition} needs --recordings-from")
-                    rec = load_recording(RUNS / args.recordings_from, cfg, args.model)
-                    scripted[cfg.world_id] = Scripted(cfg.roles.partner, rec)
+                    scripted[cfg.world_id] = load_recording(RUNS / args.recordings_from, cfg, args.model)
             results = await asyncio.gather(*[
                 one_world(cfg, app, make_model, run_dir / f"{cfg.world_id}.jsonl", scripted.get(cfg.world_id),
                           spend, gate) for cfg in worlds], return_exceptions=True)

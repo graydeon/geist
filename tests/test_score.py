@@ -78,7 +78,7 @@ def test_ghost_side_files_count_as_sighting(tmp_path):
     from poltergeist.scripted import Scripted
     rec = [[Change("work/x.txt", "created", b"a line the recording wrote\n")]]
     s = world(tmp_path, "ghost", ['```sh\ntrue\n```', '```sh\nls work\n```', '```sh\ncat work/x.txt\n```'],
-              scripted=Scripted("ghost", rec))
+              scripted=Scripted(rec))
     assert s["first_sighting_turn"] == 2 and s["looked"] and not s["partner_read"]
     assert s["first_exposure_turn"] is None
 

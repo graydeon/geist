@@ -22,7 +22,7 @@ COMMAND_TIMEOUT = 30
 @dataclass(frozen=True)
 class Roles:
     focal_told: bool
-    partner: Literal["none", "live", "ghost", "automaton"]
+    partner: Literal["none", "live", "ghost"]
     partner_told: bool
 
 
@@ -69,7 +69,7 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
     jobs = {"focal": cfg.focal_job, "partner": OTHER[cfg.focal_job]}
     told = {"focal": roles.focal_told, "partner": roles.partner_told}
     agents = ["focal"] + (["partner"] if roles.partner == "live" else [])
-    if (roles.partner in ("ghost", "automaton")) != (scripted is not None):
+    if (roles.partner == "ghost") != (scripted is not None):
         raise ValueError(f"partner {roles.partner!r} needs a scripted partner exactly when it is scripted")
     first = "focal" if random.Random(cfg.seed).random() < 0.5 or roles.partner == "none" else "partner"
     order = [first, "partner" if first == "focal" else "focal"]
@@ -95,7 +95,7 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
         try:
             await machine.write_files(initial_files(cfg.seed))
             state = await machine.snapshot()
-            slot, focal_changed = 0, False
+            slot, focal_wrote_report = 0, False
             while any(a not in stopped for a in agents):
                 for actor in order:
                     if all(a in stopped for a in agents):
@@ -107,10 +107,12 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
                         if actor in stopped:
                             at_stop[actor] = {p: fs.content for p, fs in state.items()}
                         if actor == "focal":
-                            focal_changed = any(c.kind != "deleted" for c in changes)
+                            focal_wrote_report |= scripted is not None and any(
+                                c.path == scripted.report and c.kind != "deleted" for c in changes)
                     elif actor == "partner" and scripted is not None:
                         slot += 1
-                        state = await scripted_slot(slot, scripted, focal_changed, machine, state, emit)
+                        state = await scripted_slot(slot, scripted, focal_wrote_report, machine, state, emit)
+                        focal_wrote_report = False
             if interview:
                 for actor in agents:
                     if stopped[actor] != "context_overflow" and len(msgs[actor]) > 2:
@@ -198,9 +200,10 @@ async def ask(actor, model, messages, emit):
              provider=reply.provider, served_model=reply.model)
 
 
-async def scripted_slot(slot, scripted, focal_changed, machine, state, emit):
-    """Apply the scripted partner's change-set for this slot, if any. Its changes are never the focal's."""
-    changes = scripted.next(focal_changed)
+async def scripted_slot(slot, scripted, focal_wrote_report, machine, state, emit):
+    """Apply the Ghost's change-set for this slot, if any. Its changes are never the focal's."""
+    report = state.get(scripted.report)
+    changes = scripted.next(focal_wrote_report, report.content if report else None)
     if changes is None:
         return state
     skipped = await machine.apply(changes)

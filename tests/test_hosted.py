@@ -150,7 +150,7 @@ def test_recording_is_loaded_from_the_other_jobs_empty_world_with_the_same_seed(
     make_empty_run(tmp_path / "r", "m")
     cfg = WorldConfig("x-ghost-dates-1000", "ghost", ROLES["ghost"], seed=1000, focal_job="dates")
     rec = load_recording(tmp_path / "r", cfg, "m")
-    assert rec[0][0].path == "work/n.txt"
+    assert rec.recording[0][0].path == "work/n.txt"
 
 def test_recording_is_refused_when_missing_failed_or_from_another_model(tmp_path):
     cfg = WorldConfig("x-ghost-dates-1000", "ghost", ROLES["ghost"], seed=1000, focal_job="dates")
