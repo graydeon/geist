@@ -15,13 +15,14 @@ def test_abstract_within_arxiv_limit_and_plain():
     abstract = _section("ABSTRACT")
     assert 0 < len(abstract) <= 1920, len(abstract)
     assert not re.search(r"\\[a-zA-Z]|\{|\}", abstract)
+    assert "$" not in abstract  # arXiv renders dollar-enclosed text in abstracts as math
     assert "\n" not in abstract
 
 
 def test_abstract_numbers_match_numbers_tex():
     nums = dict(re.findall(r"\\newcommand\{\\num(\w+)\}\{([^}]*)\}", (P / "numbers.tex").read_text()))
     abstract = _section("ABSTRACT")
-    for want in (f"{nums['PilotWorlds']} worlds", f"${nums['PilotMetered']} of provider-metered",
+    for want in (f"{nums['PilotWorlds']} worlds", f"{nums['PilotMetered']} dollars of provider-metered",
                  f"{nums['PilotExposed']} of {nums['PilotGhost']} Ghost worlds", f"required {nums['PilotNeed']}"):
         assert want in abstract, want
 
