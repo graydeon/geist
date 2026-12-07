@@ -35,6 +35,15 @@ def test_singletons_and_missing_arm_do_not_produce_intervals():
     assert result["a_total"] == 2 and result["b_total"] == 1 and result["upper"] is None
 
 
+def test_no_scored_arm_has_no_interval():
+    worlds = [row("a1", "ghost", 1), row("b1", "empty", 1),
+              row("a2", "ghost", 2), row("b2", "empty", 2)]
+    result = block_sensitivity(worlds, {"a1": True, "a2": False}, "ghost", "empty")
+    assert result["reason"] == "no scored arm"
+    assert result["a_total"] == 2 and result["b_total"] == 0
+    assert result["replicates"] == 0 and result["lower"] is None and result["upper"] is None
+
+
 def test_missing_donor_is_not_silently_dropped():
     with pytest.raises(ValueError, match="missing recording source: absent"):
         block_sensitivity([row("a", "ghost", 1, "absent")], {}, "ghost", "empty")

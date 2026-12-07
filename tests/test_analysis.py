@@ -156,6 +156,17 @@ def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, c
     assert report["intervals"]["scope"] == "Nominal per comparison; no family-wide claim."
     assert "worlds" not in report
 
+    manifest = tmp_path / "frozen-worlds.json"
+    manifest.write_text(json.dumps({"run_id": "synthetic", "worlds": [
+        {"world_id": "w", "condition": "empty", "focal_job": "dates", "seed": 7,
+         "recording_source": None}
+    ]}))
+    monkeypatch.setattr("sys.argv", ["poltergeist.analysis", str(tmp_path), "--manifest", str(manifest)])
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["dependence_sensitivity"]["manifest_run_id"] == "synthetic"
+    assert report["dependence_sensitivity"]["comparisons"][0]["missing"]["empty"]["unscored"] == 0
+
 
 def test_wilson_and_newcombe_match_newcombe_1998_table_ii():
     # Source: Newcombe, R. G. (1998), "Interval estimation for the difference between
