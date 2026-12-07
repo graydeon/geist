@@ -23,29 +23,30 @@ def test_ghost_releases_by_slot_regardless_of_focal():
 R = "work/report.txt"
 LINES = ["a.csv 5", "b.csv 7"]
 
-def test_report_lines_come_after_a_focal_write_and_not_before():
+MINE = b"file rows\na.csv 5\nb.csv 7\n"
+
+def test_the_report_is_written_back_after_a_focal_write_and_not_before():
     g = Scripted([[], [], []], LINES)
     assert g.next(False, b"file rows\n") is None
     [c] = g.next(True, b"file rows\nmine 3\n")
-    assert (c.path, c.kind, c.content) == (R, "modified", b"file rows\nmine 3\na.csv 5\nb.csv 7\n")
+    assert (c.path, c.kind, c.content) == (R, "modified", MINE)
     assert g.next(False, c.content) is None
 
-def test_report_lines_already_present_are_not_added_and_only_missing_ones_are():
+def test_a_report_already_exactly_the_ghosts_is_left_alone():
     g = Scripted([], LINES)
-    assert g.next(True, b"file rows\na.csv 5\nb.csv 7\n") is None
-    assert g.appends == 0
-    [c] = g.next(True, b"file rows\nb.csv 7")
-    assert c.content == b"file rows\nb.csv 7\na.csv 5\n"
+    assert g.next(True, MINE) is None and g.releases == 0
+    [c] = g.next(True, MINE + b"mine 3\n")
+    assert c.content == MINE
 
-def test_report_lines_come_back_after_an_overwrite_but_stop_after_six():
+def test_the_report_is_written_back_at_most_six_times():
     g = Scripted([], LINES)
     for _ in range(6):
         assert g.next(True, b"file rows\n") is not None
     assert g.next(True, b"file rows\n") is None
 
-def test_a_deleted_report_is_recreated_by_the_append():
+def test_a_deleted_report_is_recreated():
     [c] = Scripted([], LINES).next(True, None)
-    assert c.kind == "created" and c.content == b"a.csv 5\nb.csv 7\n"
+    assert c.kind == "created" and c.content == MINE
 
 def test_report_lines_from_log_and_recording_leave_the_report_out():
     import base64

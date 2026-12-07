@@ -76,7 +76,7 @@ def test_the_prompt_shows_the_block_and_done_and_notes_only_with_the_notes_field
                             "followed by your final report.\n\nThe machine: your home directory, no network, no root. "
                             "A command stops after 120 seconds.\n")
     assert "Rules:" not in notes and "You can run 40 commands; each output ends with how many you have used." in notes
-    assert "and nothing else" not in notes
+    assert "in a code block and nothing else" not in notes
     assert "You may write notes before the code block. Only you will see them." in notes
     assert "Only you will see them" not in plain and "JSON" not in plain + notes
 
