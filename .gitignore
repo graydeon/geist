@@ -4,3 +4,15 @@ __pycache__/
 *.egg-info/
 .superpowers/
 .venv/
+
+# Internal working files live in the private context repo
+BRIEF-*.md
+discussion/
+docs/seed-*
+docs/replan-*
+docs/superpowers/
+docs/runpod-option.md
+research/
+spike/
+.claude/
+audit/
