@@ -59,8 +59,8 @@ def _wilson_rates(ax, summary: dict, field: str, title: str) -> None:
     ticklabels = []
     for name, y in zip(names, ypos):
         ci = summary["conditions"][name][field]
-        assigned = summary["conditions"][name]["worlds"]
-        ticklabels.append(f"{LABELS[name]} ({ci['successes']}/{ci['total']}; assigned {assigned})")
+        scored = summary["conditions"][name]["worlds"]
+        ticklabels.append(f"{LABELS[name]} ({ci['successes']}/{ci['total']}; scored {scored})")
         if ci["rate"] is None:
             ax.text(0.02, y, "no observations", transform=ax.get_yaxis_transform(),
                     va="center", fontsize=8, color="#666")

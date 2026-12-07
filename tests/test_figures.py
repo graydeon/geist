@@ -107,8 +107,8 @@ def test_exposure_and_finish_panels_show_their_own_outcome_denominators(tmp_path
     axes = saved["exposure-finish.png"].axes
     exposure_labels = [label.get_text() for label in axes[0].get_yticklabels()]
     finish_labels = [label.get_text() for label in axes[1].get_yticklabels()]
-    assert exposure_labels == ["Ghost (4/4; assigned 5)"]
-    assert finish_labels == ["Ghost (5/5; assigned 5)"]
+    assert exposure_labels == ["Ghost (4/4; scored 5)"]
+    assert finish_labels == ["Ghost (5/5; scored 5)"]
     for fig in saved.values():
         plt.close(fig)
 
