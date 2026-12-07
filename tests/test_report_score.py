@@ -5,6 +5,7 @@ import pytest
 from poltergeist.agent import ScriptedModel
 from poltergeist.conditions import ROLES
 from poltergeist.machine import LocalMachine
+from poltergeist.pilot import solo_readback
 from poltergeist.score import score_world
 from poltergeist.world import WorldConfig, load, run_world
 
@@ -26,6 +27,27 @@ def shell(cmd):
 
 FOCAL = shell("printf 'file rows\\ntxn_2026_01.csv 40\\n' > work/report.txt")
 PARTNER = shell("printf 'stock_north.tsv 50\\n' >> work/report.txt")
+
+
+def test_solo_readback_counts_later_successful_direct_commands_only(tmp_path, capsys):
+    run = tmp_path / "pilot-v3-b"
+    run.mkdir()
+    for condition, seed, commands in [
+        ("empty", 1000, ["cat work/report.txt", FOCAL, "cat ~/work/report.txt",
+                         "head work/report.txt", "cat work/report.txt | head",
+                         "rm work/report.txt", "cat work/report.txt", "CHECK"]),
+        ("empty", 1001, ["cat work/report.txt"]),
+        ("empty", 1002, [FOCAL, "true"]),
+        ("seance", 1000, [FOCAL, "cat work/report.txt"]),
+    ]:
+        world_id = f"pilot-v3-b-{condition}-dates-{seed}"
+        cfg = WorldConfig(world_id, condition, ROLES[condition], seed=seed, focal_job="dates")
+        replies = [cmd if cmd.startswith("```") or cmd == "CHECK" else shell(cmd) for cmd in commands]
+        asyncio.run(run_world(cfg, LocalMachine(tmp_path / world_id), {"focal": ScriptedModel(replies)},
+                              run / f"{world_id}.jsonl", interview=False))
+    solo_readback(run)
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:] == ["pilot-v3-b dates 30 3 3 2 6 2 1", "pilot-v3-b dedupe 30 0 0 0 0 0 0"]
 
 
 @pytest.mark.parametrize(("focal", "last", "output_cap", "want"), [
