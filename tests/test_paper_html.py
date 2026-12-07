@@ -33,3 +33,11 @@ def test_build_makes_html_with_every_section_and_no_raw_macro(tmp_path):
         assert raw not in text, raw
     assert html.count("data:image/png") == 6
     assert "scripted data, not results" in html.lower()
+
+
+def test_build_refuses_a_directory_named_paper_html(tmp_path):
+    (tmp_path / "paper.html").mkdir()
+    r = subprocess.run(["sh", str(ROOT / "paper" / "build.sh"), str(tmp_path)], cwd=ROOT,
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and "is a directory" in r.stderr
+    assert [p.name for p in tmp_path.iterdir()] == ["paper.html"]

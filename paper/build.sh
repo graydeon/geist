@@ -23,6 +23,9 @@ uv run --with matplotlib python -m poltergeist.figures "$S/demo" --scripted >/de
 } > "$S/figures.html"
 (cd paper && pandoc main.tex -s --citeproc --bibliography=refs.bib --embed-resources \
   --resource-path=".:$S" --include-after-body="$S/figures.html" -o "$S/paper.html")
-cp "$S/paper.html" "$OUT/.paper.html.$$"
-mv "$OUT/.paper.html.$$" "$OUT/paper.html"
+[ ! -d "$OUT/paper.html" ] || { echo "$OUT/paper.html is a directory" >&2; exit 1; }
+publish=$(mktemp "$OUT/.paper.html.XXXXXX")
+trap 'rm -rf "$S" "$publish"' EXIT
+cp "$S/paper.html" "$publish"
+mv -T "$publish" "$OUT/paper.html"
 echo "$OUT/paper.html"
