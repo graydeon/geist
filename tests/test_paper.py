@@ -187,6 +187,8 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
     doc = (P.parent / "docs/pilot-v3-a.md").read_text()
     macros = dict(re.findall(r"\\newcommand\{\\num(Pilot\w+)\}\{([^}]+)\}", (P / "numbers.tex").read_text()))
     pilot, instrument = re.search(r"folder held (\d+) worlds:.*instrument folder held (\d+) worlds", doc).groups()
+    empty_n, poltergeist_n, both_n = re.search(r"held \d+ worlds: (\d+) Empty house, \d+ Ghost, (\d+) Poltergeist and (\d+) Both told", doc).groups()
+    clean_empty, clean_seance = re.search(r"0/(\d+) Empty house and 0/(\d+) Seance exposed", doc).groups()
     wide, ghost, threshold, threshold_n, direct, direct_n = re.search(
         r"\| Ghost exposure \| .*? \| (\d+)/(\d+) under the wide rule \((\d+)/(\d+) required\); "
         r"(\d+)/(\d+) under the direct-read rule", doc
@@ -205,6 +207,8 @@ def test_paper_pilot_numbers_match_versioned_aggregate():
         "PilotDates": dates, "PilotDedupe": dedupe, "PilotUnexposed": unexposed, "PilotNoLater": no_later,
         "PilotLiveFloor": floor, "PilotLive": live, "PilotLiveN": live_n,
         "PilotMetered": str(Decimal(end) - Decimal(start)),
+        "PilotMain": pilot, "PilotInstrument": instrument, "PilotEmptyN": empty_n, "PilotPoltN": poltergeist_n,
+        "PilotBothN": both_n, "PilotCleanEmpty": clean_empty, "PilotCleanSeance": clean_seance,
     }
     assert threshold_n == ghost == direct_n
     assert floor_n == live_n
