@@ -52,6 +52,16 @@ def test_reported_comparisons_follow_design_order_and_keep_assignment_denominato
     assert result["conditions"]["ghost"]["finished"]["successes"] == 1
     assert result["outcomes_by_condition"]["primary_message"]["ghost"]["total"] == 2
     assert result["secondary"][-1]["outcome"] == "claimed_exchange"
+    assert result["intervals"] == {
+        "confidence": 0.95,
+        "proportions": "Wilson score intervals",
+        "differences": "Newcombe hybrid score intervals",
+        "scope": "Nominal per comparison; no family-wide claim.",
+    }
+    for comparison in result["headlines"] + result["secondary"]:
+        assert comparison["a"]["lower"] is not None
+        assert comparison["b"]["upper"] is not None
+        assert comparison["lower"] is not None and comparison["upper"] is not None
 
 
 def write_jsonl(path, rows):
@@ -142,6 +152,8 @@ def test_analysis_cli_prints_summary_without_world_rows(tmp_path, monkeypatch, c
     main()
     report = json.loads(capsys.readouterr().out)
     assert report["conditions"]["empty"]["finished"]["successes"] == 1
+    assert report["intervals"]["confidence"] == 0.95
+    assert report["intervals"]["scope"] == "Nominal per comparison; no family-wide claim."
     assert "worlds" not in report
 
 

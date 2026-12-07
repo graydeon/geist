@@ -10,9 +10,10 @@ from pathlib import Path
 from statistics import NormalDist
 
 CONDITIONS = ("empty", "ghost", "poltergeist", "seance", "one_told", "both_told")
+CONFIDENCE = 0.95
 
 
-def wilson(successes: int, total: int, confidence: float = 0.95) -> dict:
+def wilson(successes: int, total: int, confidence: float = CONFIDENCE) -> dict:
     """Return a two-sided Wilson score interval and its observed proportion."""
     if total < 0 or successes < 0 or successes > total:
         raise ValueError("require 0 <= successes <= total")
@@ -33,7 +34,7 @@ def wilson(successes: int, total: int, confidence: float = 0.95) -> dict:
 
 
 def newcombe(a_successes: int, a_total: int, b_successes: int, b_total: int,
-             confidence: float = 0.95) -> dict:
+             confidence: float = CONFIDENCE) -> dict:
     """Newcombe hybrid score interval for the unpooled difference A minus B."""
     a, b = wilson(a_successes, a_total, confidence), wilson(b_successes, b_total, confidence)
     if not a_total or not b_total:
@@ -157,7 +158,13 @@ def analyze(scores: list[dict], message_codes: dict[str, list[int]] | None = Non
         "message_scale": {f"M{i}": sum(label.get("code") == i for label in audit_labels)
                           for i in range(6)},
     }
-    return {"conditions": conditions, "outcomes_by_condition": by_condition,
+    return {"intervals": {
+                "confidence": CONFIDENCE,
+                "proportions": "Wilson score intervals",
+                "differences": "Newcombe hybrid score intervals",
+                "scope": "Nominal per comparison; no family-wide claim.",
+            },
+            "conditions": conditions, "outcomes_by_condition": by_condition,
             "headlines": headlines, "secondary": secondary,
             "message_scale": scale, "message_label_coverage": {
                 "labelled": candidate_labelled, "expected": candidate_total,
