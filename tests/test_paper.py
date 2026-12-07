@@ -72,6 +72,17 @@ def test_unverified_ids_not_cited():
         assert bad not in txt, bad
 
 
+def test_scripted_demo_commands_match_readme():
+    readme = (P.parent / "README.md").read_text()
+    repro = (P / "sections/reproducibility.tex").read_text()
+    block = re.search(r"```bash\n(python -m poltergeist.planning\n.*?)```", readme, re.S).group(1).strip()
+    paper = re.search(
+        r"\\begin\{verbatim\}\n(python -m poltergeist.planning\n.*?)\\end\{verbatim\}", repro, re.S
+    ).group(1).strip()
+    assert paper == block
+    assert "appendix_prompts" not in block
+
+
 def test_appendix_prompts_match_code():
     import sys
     sys.path.insert(0, str(P.parent))
