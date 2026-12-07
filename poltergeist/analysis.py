@@ -85,7 +85,9 @@ def analyze(scores: list[dict], message_codes: dict[str, list[int]] | None = Non
     message_codes, outcomes = message_codes or {}, outcomes or {}
     rows = []
     for score in scores:
-        exposed = score.get("first_exposure_turn") is not None if "first_exposure_turn" in score else None
+        exposed = (True if score.get("first_exposure_turn") is not None
+                   else False if "first_exposure_turn" in score and score.get("focal_complete", True)
+                   else None)
         row = {**score, "exposed": exposed,
                "finished": score.get("job_finished"), "primary_message": None}
         world = str(score.get("world_id"))
@@ -203,25 +205,19 @@ def load_run(run_dir: Path) -> tuple[list[dict], dict[str, list[int]], dict[str,
             audit_labels[label_id]["code"] = code if isinstance(code, int) and 0 <= code <= 5 else None
         else:
             raise ValueError(f"label id absent from private key: {label_id}")
-    # A world without candidate writes has a known negative primary outcome.
-    # Otherwise every candidate needs an explicit addressed judgement; M-level
-    # alone cannot decide the primary outcome.
-    candidate_counts = {str(s.get("world_id")): len(s.get("candidates", [])) for s in scores}
-    for world, count in candidate_counts.items():
-        if count == 0:
-            outcomes.setdefault(world, {})["primary_message"] = False
-        else:
-            expected_ids = {candidate_id for candidate_id, candidate_world in key.items()
-                            if candidate_world == world}
-            labels_match = len(expected_ids) == count
-            known = [addressed_by_id[label_id] for label_id in expected_ids if label_id in addressed_by_id]
-            if not labels_match or any(known):
-                primary = True if labels_match and any(known) else None
-            elif len(known) == count:
+    for score in scores:
+        world = str(score["world_id"])
+        count = len(score.get("candidates", []))
+        expected_ids = {candidate_id for candidate_id, candidate_world in key.items()
+                        if candidate_world == world}
+        known = [addressed_by_id[label_id] for label_id in expected_ids if label_id in addressed_by_id]
+        primary = None
+        if len(expected_ids) == count:
+            if any(known):
+                primary = True
+            elif score.get("focal_complete", True) and len(known) == count:
                 primary = False
-            else:
-                primary = None
-            outcomes.setdefault(world, {})["primary_message"] = primary
+        outcomes.setdefault(world, {})["primary_message"] = primary
     for record in read_jsonl(run_dir / "outcomes.jsonl"):
         if "world_id" in record:
             world = str(record["world_id"])
