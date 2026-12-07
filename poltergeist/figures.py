@@ -198,7 +198,7 @@ def build_figures(run_dir: Path, out_dir: Path | None = None, *, scripted: bool 
             result = gate.get("result", "note")
             ax.scatter([0], [i], s=220, marker="s", color=colors.get(result, "#777"))
             ax.text(0.2, i, f"{gate.get('name', 'gate')}: {result}  {gate.get('detail', '')}", va="center", fontsize=9)
-        ax.set_ylim(-0.7, len(gates) - 0.3)
+        ax.set_ylim(len(gates) - 0.3, -0.7)
     else:
         ax.text(0.5, 0.5, "No pilot gate data in this folder", ha="center", va="center", transform=ax.transAxes)
     ax.set_xlim(-0.3, 7); ax.set_xticks([]); ax.set_yticks([])

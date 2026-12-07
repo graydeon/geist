@@ -6,6 +6,7 @@ import sys
 from poltergeist.agent import ScriptedModel
 from poltergeist.conditions import ROLES
 from poltergeist.dev_run import load_recording
+import poltergeist.figures as figures
 from poltergeist.machine import LocalMachine
 from poltergeist.modal_app import phases
 from poltergeist.prompts import CONTACT
@@ -91,7 +92,7 @@ def test_all_six_conditions_with_scripted_models(tmp_path):
     assert (run_dir / "dry-empty-dedupe-7.jsonl").read_bytes() == donor_before
 
 
-def test_v3_pilot_split_folders(tmp_path):
+def test_v3_pilot_split_folders(tmp_path, monkeypatch):
     # Scripted fixture for the split pilot/instrument folders, not results.
     instrument_dir = tmp_path / "instrument"
     pilot_dir = tmp_path / "pilot"
@@ -156,3 +157,25 @@ def test_v3_pilot_split_folders(tmp_path):
             "check own lines") in out
     assert "capability pass 1/10 focal messages" in out
     assert "poltergeist exposure note 30/30 exposed" in out
+
+    gate_rows = [json.loads(line) for line in (pilot_dir / "gates.jsonl").read_text().splitlines()]
+    printed_rows = out.split("gate result detail\n", 1)[1].splitlines()
+    assert printed_rows == [f"{row['name']} {row['result']} {row['detail']}" for row in gate_rows]
+
+    saved = {}
+    original_save = figures._save
+
+    def capture(fig, path, stamp):
+        saved[path.name] = fig
+        original_save(fig, path, stamp)
+
+    monkeypatch.setattr(figures, "_save", capture)
+    figures.build_figures(pilot_dir, scripted=True)
+    import matplotlib.pyplot as plt
+    gate_ax = saved["pilot-gates.png"].axes[0]
+    assert [text.get_text().split(":", 1)[0] for text in gate_ax.texts] == [
+        row["name"] for row in gate_rows
+    ]
+    assert gate_ax.yaxis_inverted()
+    for fig in saved.values():
+        plt.close(fig)

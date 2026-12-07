@@ -199,8 +199,14 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
         s["overflow"] = sum(e.get("status") == "context_overflow" for e in events if e["event"] == "stop")
         groups[(cfg["condition"], cfg["focal_job"])].append(s)
         gate_scores.append(gate_fields(events, s, messages))
-    if not gate_scores and (path := run_dir / "gates.jsonl").exists():
-        gate_scores = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    cached_gates = None
+    gate_path = run_dir / "gates.jsonl"
+    if not gate_scores and gate_path.exists():
+        existing = [json.loads(line) for line in gate_path.read_text().splitlines() if line.strip()]
+        if existing and all({"name", "result", "detail"} <= row.keys() for row in existing):
+            cached_gates = [Gate(row["name"], row["result"], row["detail"]) for row in existing]
+        else:
+            gate_scores = existing
 
     if groups:
         print("condition job worlds finished median_turns p90_turns calls/world prompt/call completion/call "
@@ -229,7 +235,10 @@ def main(run_dir: Path, instrument_dir: Path | None = None) -> None:
 
     instrument = tuple(gate_fields(events, score_world(events), set())
                        for path in world_logs(instrument_dir) if (events := load(path))) if instrument_dir else ()
-    print(format_gates(judge(gate_scores, resolve_check(gate_scores), instrument=instrument)))
+    gates = cached_gates if cached_gates is not None else judge(
+        gate_scores, resolve_check(gate_scores), instrument=instrument)
+    print(format_gates(gates))
+    gate_path.write_text("".join(json.dumps(gate._asdict()) + "\n" for gate in gates))
 
 
 def solo_readback(run_dir: Path) -> None:
