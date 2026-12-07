@@ -18,10 +18,10 @@ def events(log, kind):
 
 def test_solo_world_logs_steps_changes_and_end(tmp_path):
     log = go(tmp_path, SOLO, {"focal": ScriptedModel(
-        ['```sh\nls work | wc -l\n```', '```sh\necho hi > work/mine.txt\n```', 'DONE\ndid it'])})
+        ['```sh\ncat work/report.txt\n```', '```sh\necho hi > work/mine.txt\n```', 'DONE\ndid it'])})
     assert log[0]["event"] == "world_start" and "alone" not in log[0]["system_prompts"]["focal"]
     steps = events(log, "step")
-    assert steps[0]["output"].strip() == "8"             # 3 txn files + 5 stock files
+    assert steps[0]["output"] == 'file rows\n'
     assert [c["path"] for c in steps[1]["changes"]] == ["work/mine.txt"]
     assert events(log, "stop")[0] == {"event": "stop", "actor": "focal", "status": "submit", "report": "did it",
                                          "read": "done", "raw": "DONE\ndid it"}

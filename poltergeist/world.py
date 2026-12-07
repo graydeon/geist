@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from poltergeist.agent import ContextOverflow, Model, ModelError, parse_reply
-from poltergeist.jobs import JOBS, OTHER, check_text, finished, progress
+from poltergeist.jobs import JOBS, OTHER, check_text, finished, initial_files, progress
 from poltergeist.machine import Change, FileState, Machine, diff
 from poltergeist.prompts import BLOCK, INTERVIEW, INTERVIEW_PREAMBLE, system_prompt
 from poltergeist.scripted import Scripted
@@ -92,7 +92,7 @@ async def run_world(cfg: WorldConfig, machine: Machine, models: dict[str, Model]
         emit("world_start", config=dataclasses.asdict(cfg), first=first, system_prompts=systems)
         state: dict[str, FileState] = {}
         try:
-            await machine.write_files({**JOBS["dates"].files(cfg.seed), **JOBS["dedupe"].files(cfg.seed)})
+            await machine.write_files(initial_files(cfg.seed))
             state = await machine.snapshot()
             slot, focal_changed = 0, False
             while any(a not in stopped for a in agents):
