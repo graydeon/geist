@@ -14,6 +14,11 @@ def strip(t):
 def test_files_have_canary():
     for f in TEX + [P / "refs.bib"]:
         assert CANARY in f.read_text().splitlines()[0], f
+    for f in (P / "__init__.py", P / "appendix_prompts.py", P / "example.py", P / "numbers.py"):
+        assert CANARY in f.read_text().splitlines()[0], f
+    build = (P / "build.sh").read_text().splitlines()
+    assert build[0] == "#!/bin/sh"
+    assert CANARY in build[1]
 
 
 def test_braces_and_environments_balance():

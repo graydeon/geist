@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -180,3 +181,47 @@ def test_exposure_finish_titles_stay_inside_figure_bbox(tmp_path, monkeypatch):
         assert title_box.y1 <= fig_box.y1
     for item in captured.values():
         plt.close(item)
+
+
+def _png_text(path):
+    from PIL import Image
+    with Image.open(path) as image:
+        return image.info
+
+
+def test_power_figure_keeps_planning_description_and_adds_canary(tmp_path):
+    from poltergeist.figures import CANARY, build_power_figure
+
+    path = tmp_path / "power.png"
+    build_power_figure(path)
+    info = _png_text(path)
+    assert info["Description"] == "PLANNING ONLY, NOT STUDY RESULTS"
+    assert CANARY in info["Comment"]
+
+
+def test_pilot_redraw_keeps_development_stamp_and_adds_canary(tmp_path):
+    from poltergeist.figures import CANARY
+
+    _write_minimal_scores(tmp_path)
+    paths = build_figures(tmp_path, pilot=True)
+    for path in paths:
+        info = _png_text(path)
+        assert info["Description"] == "PILOT DEVELOPMENT DATA, NOT RESULTS"
+        assert CANARY in info["Comment"]
+        assert b"PILOT DEVELOPMENT DATA, NOT RESULTS" in path.read_bytes()
+
+
+def test_tracked_paper_pngs_keep_their_description_and_canary():
+    from poltergeist.figures import CANARY
+
+    root = Path(__file__).resolve().parents[1] / "paper"
+    expected = {
+        root / "power.png": "PLANNING ONLY, NOT STUDY RESULTS",
+        root / "figures/pilot-v3-a/exposure-finish.png": "PILOT DEVELOPMENT DATA, NOT RESULTS",
+        root / "figures/pilot-v3-a/pilot-gates.png": "PILOT DEVELOPMENT DATA, NOT RESULTS",
+        root / "figures/pilot-v3-a/turns.png": "PILOT DEVELOPMENT DATA, NOT RESULTS",
+    }
+    for path, description in expected.items():
+        info = _png_text(path)
+        assert info["Description"] == description, path
+        assert CANARY in info.get("Comment", ""), path
