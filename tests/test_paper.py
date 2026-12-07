@@ -50,3 +50,17 @@ def test_no_result_claimed():
     txt = "".join(strip(f.read_text()) for f in TEX).lower()
     for bad in ("we found", "our results show", "significantly", "p <"):
         assert bad not in txt, bad
+
+
+def test_numbers_tex_matches_planning_code():
+    import sys
+    sys.path.insert(0, str(P.parent))
+    from paper.numbers import render
+    assert (P / "numbers.tex").read_text() == render()
+
+
+def test_numbers_macros_defined():
+    defined = set(re.findall(r"\\newcommand\{\\(num\w+)\}", (P / "numbers.tex").read_text()))
+    txt = "".join(strip(f.read_text()) for f in TEX)
+    for m in re.findall(r"\\(num[A-Z]\w+)", txt):
+        assert m in defined, m
