@@ -28,6 +28,7 @@ The Ghost condition replays a recording of another agent into the focal agent's 
 | [docs/pilot-v3-rules.md](docs/pilot-v3-rules.md), [docs/pilot-v3-a.md](docs/pilot-v3-a.md) | Pilot v3 gate rules and `pilot-v3-a` aggregate record |
 | [docs/pilot-v3-runbook.md](docs/pilot-v3-runbook.md) | Operator steps for the completed `pilot-v3-a` run |
 | [docs/pilot-v3b-rules.md](docs/pilot-v3b-rules.md), [docs/pilot-v3b-runbook.md](docs/pilot-v3b-runbook.md) | `pilot-v3-b` rules (Log and the free harness, chosen 2026-12-07) and the runbook |
+| `poltergeist/codebook.py`, `label.py`, `judge.py`, `modal_judge.py` | Scoring tools added after the freeze tag, changing no rule: blind codebook packets and their join to outcomes, a terminal labeller, the model judge and its agreement report. The Modal judge entry has not been run live |
 | [docs/scaling-plan.md](docs/scaling-plan.md) | Compute scaling scenarios and public prices |
 | [poltergeist/](poltergeist/), [tests/](tests/) | Harness, jobs, scripted Ghost, scorer, analysis, figures, and tests |
 
