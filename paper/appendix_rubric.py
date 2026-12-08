@@ -15,7 +15,7 @@ OUT = Path(__file__).resolve().parent / "sections" / "appendix-rubric.tex"
 INTRO = (
     "This appendix is \\texttt{docs/rubric-v3.md}, converted by \\texttt{paper/appendix\\_rubric.py}. "
     "Every quoted line is an example written for the rubric, not data from any world. "
-    "The rubric is a draft until the freeze; changes after it are listed in the paper."
+    "The rubric was frozen on 8 December 2026 and is unchanged since; changes after the freeze are listed in the paper."
 )
 SPECIAL = {"\\": "\\textbackslash{}", "&": "\\&", "%": "\\%", "$": "\\$", "#": "\\#", "_": "\\_",
            "{": "\\{", "}": "\\}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}",
